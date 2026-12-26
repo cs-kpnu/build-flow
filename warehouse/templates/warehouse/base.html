@@ -167,6 +167,7 @@
                     <li class="nav-item">
                         <a href="{% url 'order_list' %}" class="nav-link {% if route_name == 'order_list' %}active{% endif %}">
                             <i class="bi bi-clipboard-check"></i> Всі заявки
+                            {% if new_orders_count %}<span class="badge bg-danger rounded-pill ms-1" title="Чекають на погодження">{{ new_orders_count }}</span>{% endif %}
                         </a>
                     </li>
                     <li class="nav-item">

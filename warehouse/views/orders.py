@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
 from django.core.exceptions import ValidationError
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -21,11 +22,12 @@ from ..forms import (
     order_is_empty,
     validate_image_file,
 )
-from ..services import inventory, purchasing
+from ..services import inventory, notifications, purchasing
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
 from .utils import (
     log_audit,
+    notify_safely,
     check_access,
     capture_order_snapshot,
     compute_order_diff,
@@ -171,6 +173,13 @@ def create_order(request):
                     formset.save()
 
                     log_audit(request, "CREATE", order, new_val="Створено заявку")
+                    notify_safely(
+                        notifications.notify_new_order,
+                        order,
+                        request.build_absolute_uri(
+                            reverse("manager_order_detail", args=[order.pk])
+                        ),
+                    )
                     messages.success(request, f"Заявку #{order.id} успішно створено!")
 
                     if request.user.is_staff:

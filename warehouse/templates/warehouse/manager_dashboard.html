@@ -1,4 +1,5 @@
 {% extends "warehouse/base.html" %}
+{% load warehouse_math %}
 
 {% block title %}{{ page_title }}{% endblock %}
 
@@ -174,7 +175,7 @@
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header border-0 py-3 d-flex justify-content-between align-items-center">
                     <h5 class="mb-0 fw-bold">
-                        <i class="bi bi-clipboard-data me-2 text-primary"></i>Останні заявки
+                        <i class="bi bi-clipboard-data me-2 text-primary"></i>Заявки, спершу нові й термінові
                     </h5>
                     <a href="{% url 'order_list' %}" class="btn btn-sm btn-link text-decoration-none fw-bold">
                         Всі заявки <i class="bi bi-arrow-right"></i>
@@ -197,6 +198,7 @@
                             <tr class="order-row" onclick="location.href='{% url 'manager_order_detail' order.id %}'">
                                 <td class="ps-3">
                                     <span class="fw-bold text-body">#{{ order.id }}</span>
+                                    {% if order.priority == 'critical' %}<i class="bi bi-fire text-danger" title="Критичний пріоритет"></i>{% elif order.priority == 'high' %}<i class="bi bi-arrow-up-circle-fill text-warning" title="Високий пріоритет"></i>{% endif %}
                                 </td>
                                 <td>
                                     <span class="text-body">{{ order.warehouse.name }}</span>
@@ -252,7 +254,7 @@
                     <h5 class="mb-0 fw-bold text-danger">
                         <i class="bi bi-exclamation-triangle-fill me-2"></i>Критичні залишки
                     </h5>
-                    <span class="badge bg-danger rounded-pill">{{ low_stock_materials|length }}</span>
+                    <span class="badge bg-danger rounded-pill">{{ low_stock_count }}</span>
                 </div>
                 <div class="card-body p-0" style="max-height: 360px; overflow-y: auto;">
                     <ul class="list-group list-group-flush">
@@ -262,7 +264,7 @@
                                 <div>
                                     <div class="fw-bold text-body">{{ material.name }}</div>
                                     <small class="text-muted d-block">
-                                        Мін. ліміт: <span class="text-danger fw-bold">{{ material.min_limit }} {{ material.unit }}</span>
+                                        Залишилось <span class="text-danger fw-bold">{{ material.stock|qty }} {{ material.unit }}</span>, мінімум {{ material.min_limit|qty }}
                                     </small>
                                 </div>
                                 <a href="{% url 'material_detail' material.pk %}" class="btn btn-sm btn-outline-danger" title="Переглянути">
@@ -283,8 +285,8 @@
                 </div>
                 {% if low_stock_materials %}
                 <div class="card-footer border-0 text-center py-3">
-                    <a href="{% url 'stock_balance_report' %}" class="btn btn-sm btn-outline-danger fw-bold">
-                        <i class="bi bi-box-seam me-1"></i>Переглянути всі залишки
+                    <a href="{% url 'material_list' %}?low=1" class="btn btn-sm btn-outline-danger fw-bold">
+                        <i class="bi bi-box-seam me-1"></i>Показати всі критичні
                     </a>
                 </div>
                 {% endif %}

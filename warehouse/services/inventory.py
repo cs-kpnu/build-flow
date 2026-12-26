@@ -1,7 +1,16 @@
 import uuid
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db import transaction
-from django.db.models import Sum, Q
+from django.db.models import (
+    Count,
+    DecimalField,
+    ExpressionWrapper,
+    F,
+    FloatField,
+    Q,
+    Sum,
+)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from ..models import Transaction, Material, Order, OrderComment
 
@@ -478,6 +487,40 @@ def refuse_order_delivery(
         order=order, author=user, text=f"{title}. Причина: {reason}"
     )
     return order
+
+
+def low_stock_materials():
+    """
+    Матеріали, яких на всіх складах разом лишилося не більше мінімуму, з полем stock.
+    Найгірші (найменша частка від мінімуму) йдуть першими. Матеріал, що закінчився,
+    лишається в списку, а той, якого ще ніколи не було на складі, — ні.
+    """
+    live = Q(transactions__is_deleted=False)
+
+    def total(*types):
+        return Coalesce(
+            Sum(
+                "transactions__quantity",
+                filter=live & Q(transactions__transaction_type__in=types),
+            ),
+            Decimal("0"),
+            output_field=DecimalField(max_digits=20, decimal_places=3),
+        )
+
+    return (
+        Material.objects.filter(min_limit__gt=0)
+        .annotate(
+            moves=Count("transactions", filter=live),
+            stock=total("IN") - total("OUT", "LOSS"),
+        )
+        .filter(moves__gt=0, stock__lte=F("min_limit"))
+        .annotate(
+            left_share=ExpressionWrapper(
+                F("stock") / F("min_limit"), output_field=FloatField()
+            )
+        )
+        .order_by("left_share", "name")
+    )
 
 
 # ==============================================================================

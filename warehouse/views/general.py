@@ -29,6 +29,7 @@ from ..models import (
     Category,
 )
 from ..forms import UserUpdateForm, ProfileUpdateForm
+from ..services import inventory
 from .utils import get_user_warehouses, get_warehouse_balance, check_access, log_audit
 from .foreman import incoming_orders
 from ..decorators import rate_limit, staff_required
@@ -211,7 +212,11 @@ def material_list(request):
     Список матеріалів з пошуком та пагінацією.
     """
     query = request.GET.get("q", "")
-    materials_list = Material.objects.all().select_related("category").order_by("name")
+    low_only = request.GET.get("low") == "1"
+    if low_only:
+        materials_list = inventory.low_stock_materials().select_related("category")
+    else:
+        materials_list = Material.objects.select_related("category").order_by("name")
 
     if query:
         materials_list = materials_list.filter(
@@ -227,7 +232,11 @@ def material_list(request):
     return render(
         request,
         "warehouse/material_list.html",
-        {"materials": materials, "page_title": "Довідник матеріалів"},
+        {
+            "materials": materials,
+            "low_only": low_only,
+            "page_title": "Критичні залишки" if low_only else "Довідник матеріалів",
+        },
     )
 
 

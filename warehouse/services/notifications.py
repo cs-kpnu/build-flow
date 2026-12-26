@@ -1,5 +1,5 @@
 """
-Сервіс нотифікацій для зміни статусу заявок.
+Сервіс нотифікацій: нова заявка, зміна статусу, коментар.
 Підтримує Email та Telegram.
 
 Відправка не блокує запит: отримувачів і тексти готуємо одразу (це швидкі
@@ -19,6 +19,9 @@ from django.conf import settings
 from django.db import transaction
 from django.core.mail import send_mail
 from django.contrib.auth import get_user_model
+from django.db.models import Q
+
+from ..templatetags.warehouse_math import qty
 
 logger = logging.getLogger("warehouse")
 
@@ -168,11 +171,18 @@ def build_status_change_messages(order, old_status, new_status, actor=None):
         return []
 
     subject, body = _build_message(order, old_status, new_status, actor)
+    return _messages_for(recipients, subject, body)
+
+
+def _messages_for(user_ids, subject, body):
+    """Готує email і Telegram для кожного користувача, який має ці контакти."""
     # Telegram отримує HTML, тому дані користувача (примітка, назва складу) екрануємо
     tg_text = f"<b>{html.escape(subject)}</b>\n\n{html.escape(body)}"
 
     messages = []
-    users = User.objects.filter(pk__in=recipients).select_related("profile")
+    users = User.objects.filter(pk__in=user_ids, is_active=True).select_related(
+        "profile"
+    )
     for user in users:
         if user.email:
             messages.append(("email", user.email, subject, body))
@@ -191,3 +201,81 @@ def notify_order_status_change(order, old_status, new_status, actor=None):
     if not messages:
         return
     transaction.on_commit(lambda: _dispatch(messages))
+
+
+def _manager_ids(order, exclude):
+    """
+    Менеджери, яким писати про заявку: відповідальний за склад, а якщо його не
+    призначено, він сам автор дії або не менеджер — усі активні менеджери.
+    """
+    managers = User.objects.filter(is_active=True).filter(
+        Q(is_staff=True) | Q(is_superuser=True)
+    )
+    ids = set(managers.values_list("pk", flat=True))
+    if exclude and exclude.pk:
+        ids.discard(exclude.pk)
+    responsible = order.warehouse.responsible_user_id
+    return {responsible} if responsible in ids else ids
+
+
+def _user_name(user):
+    return (user.get_full_name() or user.username) if user else "Система"
+
+
+def _send(user_ids, subject, body):
+    if not user_ids:
+        return
+    messages = _messages_for(user_ids, subject, body)
+    if messages:
+        transaction.on_commit(lambda: _dispatch(messages))
+
+
+# Довгий список у сповіщенні ніхто не читає, решта — за посиланням
+MAX_ITEMS_IN_MESSAGE = 10
+
+
+def notify_new_order(order, url=""):
+    """Повідомляє менеджера про нову заявку. Автора не сповіщаємо."""
+    urgent = order.priority == "critical"
+    prefix = "🔥 Термінова заявка" if urgent else "🆕 Нова заявка"
+    subject = f"{prefix} #{order.pk}: {order.warehouse.name}"
+
+    lines = [
+        f"Об'єкт: {order.warehouse.name}",
+        f"Автор: {_user_name(order.created_by)}",
+        f"Пріоритет: {order.get_priority_display()}",
+    ]
+    if order.expected_date:
+        lines.append(f"Потрібно до: {order.expected_date:%d.%m.%Y}")
+    items = list(order.items.select_related("material").order_by("pk"))
+    if items:
+        lines += ["", "Матеріали:"]
+        for item in items[:MAX_ITEMS_IN_MESSAGE]:
+            lines.append(
+                f"- {item.material.name}: {qty(item.quantity)} {item.material.unit}"
+            )
+        if len(items) > MAX_ITEMS_IN_MESSAGE:
+            lines.append(f"- і ще {len(items) - MAX_ITEMS_IN_MESSAGE}")
+    if order.note:
+        lines += ["", f"Примітка: {order.note[:200]}"]
+    if url:
+        lines += ["", url]
+    _send(_manager_ids(order, order.created_by), subject, "\n".join(lines))
+
+
+def notify_order_comment(comment, manager_url="", author_url=""):
+    """
+    Коментар менеджера отримує автор заявки, коментар прораба — менеджер.
+    """
+    order, author = comment.order, comment.author
+    if author.is_staff or author.is_superuser:
+        recipients = {order.created_by_id} - {None, author.pk}
+        creator = order.created_by
+        # Заявку міг створити інший менеджер, а в нього своя сторінка заявки
+        url = manager_url if creator and creator.is_staff else author_url
+    else:
+        recipients, url = _manager_ids(order, author), manager_url
+    body = f"{_user_name(author)}:\n{comment.text[:500]}"
+    if url:
+        body += f"\n\n{url}"
+    _send(recipients, f"💬 Заявка #{order.pk}, {order.warehouse.name}: коментар", body)

@@ -405,7 +405,9 @@ def stock_balance_report(request):
         if not wh:
             continue
         for mat, qty in balance_map.items():
-            if qty <= 0:
+            limit = mat.min_limit
+            # Матеріал, що закінчився, показуємо, якщо для нього задано мінімум
+            if qty <= 0 and not limit:
                 continue
 
             sum_val = (qty * mat.current_avg_price).quantize(
@@ -414,8 +416,7 @@ def stock_balance_report(request):
             total_value_all += sum_val
 
             status = "ok"
-            limit = getattr(mat, "min_limit", None) or getattr(mat, "min_stock", None)
-            if limit and qty < limit:
+            if limit and qty <= limit:
                 status = "critical"
 
             report_data.append(
