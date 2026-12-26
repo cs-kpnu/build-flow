@@ -449,6 +449,9 @@ CSRF_TRUSTED_ORIGINS=https://yourdomain.com
 
 DB_PASSWORD=<strong-password>
 
+# Фото віддає nginx після перевірки доступу (див. location /protected-media/ нижче)
+DJANGO_MEDIA_X_ACCEL_REDIRECT=True
+
 # HTTPS та HSTS
 DJANGO_SECURE_SSL_REDIRECT=True
 DJANGO_SECURE_HSTS_SECONDS=31536000
@@ -506,7 +509,10 @@ server {
         alias /path/to/project/staticfiles/;
     }
 
-    location /media/ {
+    # Завантажені фото (заявки, ТТН, транзакції) віддає nginx, але лише після
+    # перевірки доступу в Django (X-Accel-Redirect). Напряму /media/ не відкривається.
+    location /protected-media/ {
+        internal;
         alias /path/to/project/media/;
     }
 }
