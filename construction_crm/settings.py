@@ -182,7 +182,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'uk' # Українська локалізація
 
-TIME_ZONE = 'Europe/Kiev' # Київський час
+TIME_ZONE = 'Europe/Kyiv' # Київський час (стара назва Europe/Kiev є не в усіх базах часових поясів)
 
 USE_I18N = True
 

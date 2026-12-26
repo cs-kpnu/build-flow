@@ -9,7 +9,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://postgresql.org)
 [![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?style=flat-square&logo=bootstrap&logoColor=white)](https://getbootstrap.com)
 [![Tests](https://img.shields.io/badge/Tests-302%20passed-brightgreen?style=flat-square)](#-тестування)
-[![License](https://img.shields.io/badge/License-Proprietary-red?style=flat-square)](LICENSE)
+![License](https://img.shields.io/badge/License-Proprietary-red?style=flat-square)
 
 Повний цикл від заявки на матеріали до їх списання на об'єкті —\
 без Excel-таблиць, без дзвінків, без втрат.
@@ -164,6 +164,20 @@ python manage.py runserver
 
 > **Стандартний обліковий запис після seed_data:**
 > Логін та пароль вказані у виводі команди `seed_data`.
+
+### Запуск через Docker
+
+Потрібен лише Docker. PostgreSQL піднімається в окремому контейнері, міграції застосовуються автоматично.
+
+```bash
+docker compose up --build
+
+# В іншому терміналі
+docker compose exec web python manage.py init_rbac
+docker compose exec web python manage.py createsuperuser
+```
+
+Відкрийте [http://localhost:8000](http://localhost:8000)
 
 ---
 
@@ -521,6 +535,8 @@ python manage.py test warehouse --verbosity=2
 ```
 
 **Покриття тестів:** 302 тести
+
+Тести автоматично запускаються в GitHub Actions на кожен push у `main` і на кожен pull request (`.github/workflows/tests.yml`), на PostgreSQL 16.
 
 | Область | Опис |
 |---------|------|
