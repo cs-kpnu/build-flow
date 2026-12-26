@@ -512,7 +512,7 @@ def problem_areas(request):
     
     overdue = base_order_qs.filter(
         status__in=['purchasing', 'transit'],
-        expected_date__lt=timezone.now().date()
+        expected_date__lt=timezone.localdate()
     )
     
     # Втрати
@@ -523,7 +523,7 @@ def problem_areas(request):
     return render(request, 'warehouse/problem_areas.html', {
         'overdue': overdue,
         'recent_losses': losses,
-        'today': timezone.now().date(),
+        'today': timezone.localdate(),
     })
 
 @staff_required

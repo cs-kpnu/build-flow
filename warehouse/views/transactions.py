@@ -287,7 +287,7 @@ class TransferForm(forms.Form):
         widget=forms.NumberInput(attrs={'step': '0.001'})
     )
     
-    date = forms.DateField(initial=timezone.now().date, widget=forms.DateInput(attrs={'type': 'date'}), label="Дата")
+    date = forms.DateField(initial=timezone.localdate, widget=forms.DateInput(attrs={'type': 'date'}), label="Дата")
     description = forms.CharField(widget=forms.Textarea(attrs={'rows': 2}), required=False, label="Коментар")
 
 @login_required

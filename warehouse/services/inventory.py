@@ -84,7 +84,7 @@ def create_incoming(material, warehouse, quantity, user, price=None, description
     Тип транзакції: IN.
     """
     if date is None:
-        date = timezone.now().date()
+        date = timezone.localdate()
 
     qty_dec = to_decimal(quantity, places=3)
 
@@ -124,7 +124,7 @@ def create_writeoff(material, warehouse, quantity, user, transaction_type='OUT',
     Тип транзакції: OUT або LOSS.
     """
     if date is None:
-        date = timezone.now().date()
+        date = timezone.localdate()
 
     if reason:
         transaction_type = reason
@@ -165,10 +165,17 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
     Повертає group_id (UUID).
     """
     if date is None:
-        date = timezone.now().date()
+        date = timezone.localdate()
         
     group_id = uuid.uuid4()
     qty_dec = to_decimal(quantity, places=3)
+
+    # Захист на рівні сервісу (форма теж це перевіряє): від'ємна кількість
+    # перетворила б переміщення на прихід на складі-джерелі.
+    if qty_dec <= 0:
+        raise InvalidQuantityError(f"Кількість має бути додатною, отримано: {qty_dec}")
+    if source_warehouse.pk == target_warehouse.pk:
+        raise ValueError("Склад-джерело і призначення не можуть співпадати.")
 
     # Блокуємо матеріал, щоб уникнути race condition при паралельних трансферах
     Material.objects.select_for_update().get(pk=material.pk)
@@ -265,7 +272,7 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
         raise ValueError("Жодну позицію не прийнято. Перевірте введені кількості.")
 
     # === ФАЗА 2: Batch-операції (замість N окремих INSERT/UPDATE) ===
-    today = timezone.now().date()
+    today = timezone.localdate()
     description = comment or f"Прийом по заявці #{order.id}"
     materials_to_update_price = set()
 
