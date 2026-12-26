@@ -11,7 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from ..models import Transaction, Order, Material, Supplier, AuditLog
 from ..decorators import staff_required
-from ..services.excel_utils import create_excel_response, sanitize_cell
+from ..services.excel_utils import create_excel_response
 
 
 def _parse_date(value):
@@ -39,9 +39,6 @@ def _apply_date_filter(qs, request, field='date'):
     return qs, date_from, date_to
 
 
-def _sanitize_cell(value):
-    """Зворотня сумісність — делегує до excel_utils.sanitize_cell."""
-    return sanitize_cell(value)
 from ..forms import PeriodReportForm
 from .utils import (
     get_multi_warehouse_balance,
