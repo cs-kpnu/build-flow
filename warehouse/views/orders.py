@@ -16,7 +16,7 @@ from decimal import Decimal
 logger = logging.getLogger('warehouse')
 
 from ..models import Order, OrderItem, Warehouse, Material, Supplier, AuditLog, Transaction
-from ..forms import OrderForm, OrderItemFormSet
+from ..forms import OrderForm, OrderItemFormSet, validate_image_file
 from ..services import inventory
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
@@ -317,6 +317,15 @@ def confirm_receipt(request, pk):
 
         proof_photo = request.FILES.get('proof_photo')
         comment = request.POST.get('comment', '')
+
+        # Фото ТТН перевіряємо так само, як у формах: розмір, розширення і що це справді зображення.
+        # Без цього через прийом можна було завантажити довільний файл (наприклад .html) у media.
+        if proof_photo:
+            try:
+                validate_image_file(proof_photo)
+            except ValidationError as e:
+                messages.error(request, f"Фото не прийнято: {' '.join(e.messages)}")
+                return render(request, 'warehouse/confirm_receipt.html', {'order': order})
 
         try:
             inventory.process_order_receipt(order, items_data, request.user, proof_photo, comment)
