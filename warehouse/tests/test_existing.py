@@ -181,11 +181,11 @@ class WarehouseLogicTests(TestCase):
     def test_period_report_calculation(self):
         """6) Перевірка розрахунку оборотної відомості."""
         # 1. Початковий залишок (вчора): 100
-        yesterday = timezone.now().date() - timezone.timedelta(days=1)
+        yesterday = timezone.localdate() - timezone.timedelta(days=1)
         inventory.create_incoming(self.material_cement, self.warehouse_main, 100, self.user, date=yesterday)
 
         # 2. Рух сьогодні: +50, -20
-        today = timezone.now().date()
+        today = timezone.localdate()
         inventory.create_incoming(self.material_cement, self.warehouse_main, 50, self.user, date=today)
 
         # Використовуємо transaction_type явно

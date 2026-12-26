@@ -34,7 +34,7 @@ from warehouse.models import (
 from warehouse.services import inventory
 
 
-TODAY = timezone.now().date()
+TODAY = timezone.localdate()
 
 
 def days_ago(n):

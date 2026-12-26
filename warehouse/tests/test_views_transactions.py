@@ -168,7 +168,7 @@ class AddTransferViewTests(BaseTestCase):
             'target_warehouse': (target or self.wh_site).pk,
             'material': self.mat_cement.pk,
             'quantity': qty,
-            'date': timezone.now().date().isoformat(),
+            'date': timezone.localdate().isoformat(),
             'description': 'test transfer',
         }
 

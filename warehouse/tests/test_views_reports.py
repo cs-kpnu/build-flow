@@ -96,7 +96,7 @@ class WriteoffReportTests(BaseTestCase):
 
     def test_date_filter_does_not_crash(self):
         self.login_staff()
-        today = timezone.now().date().isoformat()
+        today = timezone.localdate().isoformat()
         resp = self.client.get(reverse('writeoff_report'), {
             'date_from': today, 'date_to': today
         })
@@ -125,7 +125,7 @@ class PeriodReportTests(BaseTestCase):
 
     def test_renders_with_date_range(self):
         self.login_staff()
-        today = timezone.now().date()
+        today = timezone.localdate()
         resp = self.client.get(reverse('period_report'), {
             'date_from': today.replace(day=1).isoformat(),
             'date_to': today.isoformat(),
@@ -167,7 +167,7 @@ class TransferJournalTests(BaseTestCase):
 
     def test_date_filter_does_not_crash(self):
         self.login_staff()
-        today = timezone.now().date().isoformat()
+        today = timezone.localdate().isoformat()
         resp = self.client.get(reverse('transfer_journal'), {
             'date_from': today, 'date_to': today
         })
@@ -180,7 +180,7 @@ class ProblemAreasTests(BaseTestCase):
         super().setUp()
         # Create an overdue order (expected_date in the past, status=purchasing)
         self.order = self.make_order(status='purchasing')
-        self.order.expected_date = timezone.now().date() - timezone.timedelta(days=5)
+        self.order.expected_date = timezone.localdate() - timezone.timedelta(days=5)
         self.order.save()
 
     def test_context_has_problem_orders(self):
