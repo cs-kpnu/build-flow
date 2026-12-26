@@ -82,7 +82,7 @@
                         <div title="Виконавець">
                             <i class="bi bi-person me-1"></i> 
                             {% if item.created_by %}
-                                {{ item.created_by.get_full_name|default:item.created_by.username }}
+                                {% firstof item.created_by.get_full_name item.created_by.username "—" %}
                             {% else %}
                                 -
                             {% endif %}

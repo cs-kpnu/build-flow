@@ -1,4 +1,5 @@
 {% extends 'warehouse/base.html' %}
+{% load warehouse_math %}
 
 {% block title %}Розділення заявки #{{ order.id }}{% endblock %}
 
@@ -12,8 +13,8 @@
 
     <div class="alert alert-info">
         <i class="bi bi-info-circle me-2"></i>
-        Для кожного товару оберіть постачальника. Товари з однаковим постачальником об'єднаються в одну заявку.
-        <span class="badge bg-success ms-1">Зелені</span> — постачальники, в яких є ціна на цей матеріал.
+        Виберіть постачальника для кожного товару. На кожного постачальника буде окрема заявка з тим самим статусом.
+        Якщо вибрати для всіх, товари першого постачальника залишаться в заявці #{{ order.id }}.
     </div>
 
     <form method="post">
@@ -32,7 +33,7 @@
                         <tr>
                             <td>
                                 <strong>{{ row.item.material.name }}</strong>
-                                <div class="text-muted small">{{ row.item.quantity }} {{ row.item.material.unit }}</div>
+                                <div class="text-muted small">{{ row.item.quantity|qty }} {{ row.item.material.unit }}</div>
                                 {% if row.item.material.article %}
                                     <code class="small text-muted">{{ row.item.material.article }}</code>
                                 {% endif %}
@@ -47,7 +48,7 @@
                                     {% if row.priced %}
                                     <optgroup label="✅ Є ціна на цей матеріал:">
                                         {% for sp in row.priced %}
-                                        <option value="sup_{{ sp.supplier.id }}">
+                                        <option value="sup_{{ sp.supplier.id }}" {% if sp.supplier_id == row.item.supplier_id %}selected{% endif %}>
                                             {{ sp.supplier.name }} — {{ sp.price }} грн/{{ row.item.material.unit }}
                                         </option>
                                         {% endfor %}
@@ -57,7 +58,7 @@
                                     {% if row.others %}
                                     <optgroup label="— Інші постачальники (без ціни):">
                                         {% for sup in row.others %}
-                                        <option value="sup_{{ sup.id }}">{{ sup.name }}</option>
+                                        <option value="sup_{{ sup.id }}" {% if sup.id == row.item.supplier_id %}selected{% endif %}>{{ sup.name }}</option>
                                         {% endfor %}
                                     </optgroup>
                                     {% endif %}
@@ -68,11 +69,7 @@
                     </tbody>
                 </table>
             </div>
-            <div class="card-footer p-3 d-flex justify-content-between align-items-center">
-                <small class="text-muted">
-                    <i class="bi bi-info-circle me-1"></i>
-                    Товари з однаковим постачальником об'єднаються в одну заявку
-                </small>
+            <div class="card-footer p-3 d-flex justify-content-end">
                 <button type="submit" class="btn btn-primary btn-lg">
                     <i class="bi bi-layers-half me-2"></i> Підтвердити розділення
                 </button>

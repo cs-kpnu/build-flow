@@ -551,9 +551,17 @@ def savings_report(request):
     # Тільки IN транзакції (Закупівлі), де є order
     # Фільтруємо по доступу
     base_qs = restrict_report_qs(Transaction.objects.all(), request.user)
-    qs = base_qs.filter(transaction_type="IN", order__isnull=False)
+    # Переміщення по заявці — не закупівля
+    qs = base_qs.filter(
+        transaction_type="IN", order__isnull=False, transfer_group_id__isnull=True
+    )
 
     qs, date_from, date_to = _apply_date_filter(qs, request)
+
+    # Прихід без ціни — не безкоштовна закупівля: інакше вся його вартість
+    # потрапляла б в «економію»
+    unpriced_count = qs.filter(price=0).count()
+    qs = qs.filter(price__gt=0)
 
     data = []
     total_saved = Decimal("0.00")
@@ -586,6 +594,7 @@ def savings_report(request):
         {
             "report_data": data,
             "total_saved": total_saved,
+            "unpriced_count": unpriced_count,
             "date_from": date_from,
             "date_to": date_to,
         },

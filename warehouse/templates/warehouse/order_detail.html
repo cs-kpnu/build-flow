@@ -1,4 +1,5 @@
 {% extends "warehouse/base.html" %}
+{% load static warehouse_math %}
 
 {% block title %}Заявка #{{ order.id }}{% endblock %}
 
@@ -18,7 +19,6 @@
                         <a href="{% url 'order_reject' order.id %}" class="btn btn-danger"><i class="bi bi-x-lg"></i> Відхилити</a>
                     {% endif %}
                     {% if order.status == 'approved' and user.is_staff %}
-                        <a href="{% url 'split_order' order.id %}" class="btn btn-outline-primary"><i class="bi bi-scissors me-1"></i> Розділити / Постачальник</a>
                         <form method="post" action="{% url 'order_to_purchasing' order.id %}" style="display:inline;">
                             {% csrf_token %}
                             <button type="submit" class="btn btn-primary"><i class="bi bi-cart-check me-1"></i> Передати в закупівлю</button>
@@ -50,10 +50,10 @@
                                     <strong>{{ item.material.name }}</strong><br>
                                     <small class="text-muted">{{ item.material.article }}</small>
                                 </td>
-                                <td class="text-center fw-bold">{{ item.quantity }} {{ item.material.unit }}</td>
+                                <td class="text-center fw-bold">{{ item.quantity|qty }} {{ item.material.unit }}</td>
                                 <td class="text-center">
                                     {% if item.quantity_fact %}
-                                        <span class="text-success fw-bold">{{ item.quantity_fact }}</span>
+                                        <span class="text-success fw-bold">{{ item.quantity_fact|qty }}</span>
                                     {% else %}
                                         <span class="text-muted">-</span>
                                     {% endif %}
@@ -77,6 +77,67 @@
                     </table>
                 </div>
             </div>
+
+            {% if prices_editable %}
+            <div class="card shadow-sm border-0 mb-4" id="prices">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center gap-2">
+                    <h5 class="mb-0 text-primary">Постачальники та ціни</h5>
+                    {% if can_split %}
+                    <a href="{% url 'split_order' order.id %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-scissors me-1"></i>Розділити</a>
+                    {% endif %}
+                </div>
+                <form method="post" action="{% url 'order_prices' order.id %}" class="card-body" id="pricesForm" autocomplete="off">
+                    {% csrf_token %}
+                    {% if has_unpriced_receipt %}
+                    <div class="alert alert-warning small">
+                        Товар прийнято без ціни, тож він рахується по 0 грн. Впишіть ціну з накладної, і прихід та середня ціна оновляться.
+                    </div>
+                    {% endif %}
+                    {% for row in price_rows %}
+                    <div class="row g-2 align-items-end pb-3 mb-3 border-bottom price-row" data-quantity="{{ row.item.quantity|stringformat:"s" }}">
+                        <div class="col-12 col-md-4">
+                            <div class="fw-bold">{{ row.item.material.name }}</div>
+                            <small class="text-muted">{{ row.item.quantity|qty }} {{ row.item.material.unit }}</small>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label small text-muted mb-1" for="supplier_{{ row.item.id }}">Постачальник</label>
+                            <select name="supplier_{{ row.item.id }}" id="supplier_{{ row.item.id }}" class="form-select supplier-select">
+                                <option value="">Не вибрано</option>
+                                {% if row.new_supplier %}
+                                <option value="{{ row.supplier_value }}" selected>{{ row.new_supplier }}</option>
+                                {% endif %}
+                                {% for sp in row.priced %}
+                                <option value="{{ sp.supplier_id }}" data-price="{{ sp.price }}" {% if sp.supplier_id|stringformat:"s" == row.supplier_value %}selected{% endif %}>{{ sp.supplier.name }}, {{ sp.price }} грн</option>
+                                {% endfor %}
+                                {% for sup in row.others %}
+                                <option value="{{ sup.id }}" {% if sup.id|stringformat:"s" == row.supplier_value %}selected{% endif %}>{{ sup.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small text-muted mb-1" for="price_{{ row.item.id }}">Ціна за {{ row.item.material.unit }}, грн</label>
+                            <input type="text" inputmode="decimal" name="price_{{ row.item.id }}" id="price_{{ row.item.id }}" class="form-control price-input" value="{{ row.price_value }}" placeholder="0,00">
+                        </div>
+                        <div class="col-6 col-md-2 text-end">
+                            <div class="small text-muted">Сума, грн</div>
+                            <div class="fw-bold py-2 row-total">—</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="text-muted">Разом за замовлену кількість</span>
+                        <span class="fs-5 fw-bold text-nowrap"><span id="pricesTotal">—</span> грн</span>
+                    </div>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="remember_prices" value="1" id="rememberPrices" checked>
+                            <label class="form-check-label small" for="rememberPrices">Запам'ятати ціни для наступних заявок</label>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Зберегти ціни</button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
 
             <!-- Comments/Chat -->
             <div class="card shadow-sm border-0">
@@ -102,7 +163,7 @@
                         {% endfor %}
                     </div>
                     
-                    <form method="post" class="mt-3">
+                    <form method="post" action="{% url 'manager_order_detail' order.id %}" class="mt-3">
                         {% csrf_token %}
                         <input type="hidden" name="add_comment" value="1">
                         <div class="input-group">
@@ -136,7 +197,7 @@
                         </li>
                         <li class="list-group-item d-flex justify-content-between px-0">
                             <span class="text-muted">Автор:</span>
-                            <span>{{ order.created_by.get_full_name|default:order.created_by.username }}</span>
+                            <span>{% firstof order.created_by.get_full_name order.created_by.username "—" %}</span>
                         </li>
                         <li class="list-group-item d-flex justify-content-between px-0">
                             <span class="text-muted">Створено:</span>
@@ -173,4 +234,8 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% if prices_editable %}<script src="{% static 'warehouse/js/order_prices.js' %}"></script>{% endif %}
 {% endblock %}

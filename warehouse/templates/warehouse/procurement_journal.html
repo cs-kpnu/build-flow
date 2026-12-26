@@ -45,6 +45,7 @@
                         <th>Склад</th>
                         <th>Матеріали</th>
                         <th>Постачальник</th>
+                        <th class="text-end">Сума, грн</th>
                         <th class="text-center">Закрито</th>
                         <th>Примітка</th>
                     </tr>
@@ -56,7 +57,7 @@
                             <a href="{% url 'manager_order_detail' order.id %}" class="text-decoration-none">#{{ order.id }}</a>
                         </td>
                         <td class="text-center text-nowrap">{{ order.created_at|date:"d.m.y" }}</td>
-                        <td>{{ order.created_by.get_full_name|default:order.created_by.username }}</td>
+                        <td>{% firstof order.created_by.get_full_name order.created_by.username "—" %}</td>
                         <td>{{ order.warehouse.name }}</td>
                         <td>
                             {% for item in order.items.all|slice:":2" %}
@@ -71,12 +72,9 @@
                             {% endwith %}
                         </td>
                         <td>
-                            {% for item in order.items.all|slice:":1" %}
-                                {{ item.supplier.name|default:"-" }}
-                            {% empty %}
-                                -
-                            {% endfor %}
+                            {{ order.supplier_names|default:"-" }}
                         </td>
+                        <td class="text-end text-nowrap">{{ order.purchase_total|default_if_none:"-" }}</td>
                         <td class="text-center text-nowrap">{{ order.updated_at|date:"d.m.y" }}</td>
                         <td class="small text-muted text-truncate" style="max-width: 150px;" title="{{ order.note }}">
                             {{ order.note|default:"-" }}
@@ -84,7 +82,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="8" class="text-center py-4 text-muted">Записів не знайдено</td>
+                        <td colspan="9" class="text-center py-4 text-muted">Записів не знайдено</td>
                     </tr>
                     {% endfor %}
                 </tbody>
