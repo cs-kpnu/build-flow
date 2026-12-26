@@ -1,6 +1,7 @@
 """
 URL configuration for construction_crm project.
 """
+
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
@@ -15,31 +16,30 @@ def health_check(request):
     """Health check endpoint for load balancers and monitoring."""
     try:
         with connection.cursor() as cursor:
-            cursor.execute('SELECT 1')
-        return JsonResponse({'status': 'ok'}, status=200)
+            cursor.execute("SELECT 1")
+        return JsonResponse({"status": "ok"}, status=200)
     except Exception:
-        return JsonResponse({'status': 'error'}, status=503)
+        return JsonResponse({"status": "error"}, status=503)
 
 
 urlpatterns = [
     # Health check (перед auth для доступу без логіну)
-    path('health/', health_check, name='health_check'),
-
+    path("health/", health_check, name="health_check"),
     # Завантажені файли: лише після входу і з доступом до складу (warehouse/views/media.py)
-    path(settings.MEDIA_URL.strip('/') + '/<path:path>', protected_media, name='protected_media'),
-
+    path(
+        settings.MEDIA_URL.strip("/") + "/<path:path>",
+        protected_media,
+        name="protected_media",
+    ),
     # Адмінка Django
-    path('admin/', admin.site.urls),
-
+    path("admin/", admin.site.urls),
     # Маршрути вашого додатку (warehouse)
-    path('', include('warehouse.urls')),
-
+    path("", include("warehouse.urls")),
     # Login з rate limiting (переопрацьовує вбудований accounts/login/)
-    path('accounts/login/', RateLimitedLoginView.as_view(), name='login'),
-
+    path("accounts/login/", RateLimitedLoginView.as_view(), name="login"),
     # Стандартні маршрути аутентифікації (logout, password_change тощо)
     # Django шукатиме шаблони в registration/login.html, але ми їх перевизначили в warehouse/templates/registration
-    path('accounts/', include('django.contrib.auth.urls')),
+    path("accounts/", include("django.contrib.auth.urls")),
 ]
 
 # --- MEDIA & STATIC SERVING (DEV MODE) ---

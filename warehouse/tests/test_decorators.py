@@ -4,6 +4,7 @@ Tests for warehouse/decorators.py:
   - @group_required
   - @rate_limit
 """
+
 from django.test import RequestFactory
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
@@ -19,14 +20,15 @@ from warehouse.tests.base import BaseTestCase
 # Minimal view functions used in decorator unit tests
 # ---------------------------------------------------------------------------
 
+
 @staff_required
 def _staff_view(request):
-    return HttpResponse('ok_staff')
+    return HttpResponse("ok_staff")
 
 
-@group_required('Foreman')
+@group_required("Foreman")
 def _foreman_group_view(request):
-    return HttpResponse('ok_foreman_group')
+    return HttpResponse("ok_foreman_group")
 
 
 # ---------------------------------------------------------------------------
@@ -36,23 +38,23 @@ class StaffRequiredDecoratorTests(BaseTestCase):
     """@staff_required: anonymous→login redirect, non-staff→403, staff→200."""
 
     def test_anonymous_redirects_to_login(self):
-        resp = self.client.get(reverse('manager_dashboard'))
+        resp = self.client.get(reverse("manager_dashboard"))
         self.assertEqual(resp.status_code, 302)
-        self.assertIn('login', resp['Location'])
+        self.assertIn("login", resp["Location"])
 
     def test_non_staff_gets_403(self):
         self.login_foreman()
-        resp = self.client.get(reverse('manager_dashboard'))
+        resp = self.client.get(reverse("manager_dashboard"))
         self.assertEqual(resp.status_code, 403)
 
     def test_staff_user_gets_200(self):
         self.login_staff()
-        resp = self.client.get(reverse('manager_dashboard'))
+        resp = self.client.get(reverse("manager_dashboard"))
         self.assertEqual(resp.status_code, 200)
 
     def test_staff_required_via_request_factory_anon(self):
         factory = RequestFactory()
-        request = factory.get('/')
+        request = factory.get("/")
         request.user = AnonymousUser()
         resp = _staff_view(request)
         # staff_required redirects to LOGIN_URL for anonymous users
@@ -60,14 +62,14 @@ class StaffRequiredDecoratorTests(BaseTestCase):
 
     def test_staff_required_via_request_factory_non_staff(self):
         factory = RequestFactory()
-        request = factory.get('/')
+        request = factory.get("/")
         request.user = self.foreman_user
         with self.assertRaises(PermissionDenied):
             _staff_view(request)
 
     def test_staff_required_via_request_factory_staff(self):
         factory = RequestFactory()
-        request = factory.get('/')
+        request = factory.get("/")
         request.user = self.staff_user
         resp = _staff_view(request)
         self.assertEqual(resp.status_code, 200)
@@ -78,7 +80,7 @@ class GroupRequiredDecoratorTests(BaseTestCase):
 
     def _make_request(self, user):
         factory = RequestFactory()
-        req = factory.get('/')
+        req = factory.get("/")
         req.user = user
         return req
 
@@ -111,7 +113,7 @@ class RateLimitDecoratorTests(BaseTestCase):
         super().setUp()
         cache.clear()
         self.login_foreman()
-        self.url = reverse('check_order_duplicates')
+        self.url = reverse("check_order_duplicates")
 
     def test_requests_within_limit_succeed(self):
         for _ in range(5):

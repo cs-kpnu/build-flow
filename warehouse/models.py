@@ -14,14 +14,17 @@ from django.contrib.contenttypes.fields import GenericForeignKey
 # SOFT-DELETE MIXIN
 # ==============================================================================
 
+
 class SoftDeleteManager(models.Manager):
     """Менеджер за замовчуванням — повертає тільки НЕ видалені записи."""
+
     def get_queryset(self):
         return super().get_queryset().filter(is_deleted=False)
 
 
 class AllObjectsManager(models.Manager):
     """Менеджер, що повертає ВСІ записи (включно з видаленими). Для кошика/адмінки."""
+
     def get_queryset(self):
         return super().get_queryset()
 
@@ -30,6 +33,7 @@ class SoftDeleteMixin(models.Model):
     """
     Домішок soft-delete: замість фізичного видалення ставить прапорець is_deleted.
     """
+
     is_deleted = models.BooleanField("Видалено", default=False, db_index=True)
     deleted_at = models.DateTimeField("Дата видалення", null=True, blank=True)
 
@@ -42,12 +46,12 @@ class SoftDeleteMixin(models.Model):
     def delete(self, using=None, keep_parents=False):
         self.is_deleted = True
         self.deleted_at = timezone.now()
-        self.save(update_fields=['is_deleted', 'deleted_at'])
+        self.save(update_fields=["is_deleted", "deleted_at"])
 
     def restore(self):
         self.is_deleted = False
         self.deleted_at = None
-        self.save(update_fields=['is_deleted', 'deleted_at'])
+        self.save(update_fields=["is_deleted", "deleted_at"])
 
     def hard_delete(self):
         """Фізичне видалення — тільки з кошика."""
@@ -63,7 +67,7 @@ class Warehouse(models.Model):
         "Бюджетний ліміт (грн)",
         max_digits=14,
         decimal_places=2,
-        default=Decimal("0.00")
+        default=Decimal("0.00"),
     )
 
     responsible_user = models.ForeignKey(
@@ -71,15 +75,17 @@ class Warehouse(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='managed_warehouses',
-        verbose_name='Відповідальний'
+        related_name="managed_warehouses",
+        verbose_name="Відповідальний",
     )
 
     class Meta:
         verbose_name = "Склад / Об'єкт"
         verbose_name_plural = "Склади та Об'єкти"
         indexes = [
-            models.Index(fields=['responsible_user'], name='warehouse_responsible_user_idx'),
+            models.Index(
+                fields=["responsible_user"], name="warehouse_responsible_user_idx"
+            ),
         ]
 
     def __str__(self):
@@ -103,7 +109,11 @@ class Supplier(models.Model):
     phone = models.CharField("Телефон", max_length=20, blank=True)
     email = models.EmailField("Email", blank=True)
     address = models.TextField("Адреса", blank=True)
-    rating = models.IntegerField("Рейтинг надійності (0-100)", default=100, validators=[MinValueValidator(0), MaxValueValidator(100)])
+    rating = models.IntegerField(
+        "Рейтинг надійності (0-100)",
+        default=100,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
 
     class Meta:
         verbose_name = "Постачальник"
@@ -115,23 +125,28 @@ class Supplier(models.Model):
 
 class Material(models.Model):
     name = models.CharField("Назва матеріалу", max_length=200)
-    article = models.CharField("Артикул / Код", max_length=50, unique=True, blank=True, null=True)
+    article = models.CharField(
+        "Артикул / Код", max_length=50, unique=True, blank=True, null=True
+    )
     characteristics = models.TextField("Характеристики", blank=True)
-    unit = models.CharField("Од. виміру", max_length=20, default='шт')
-    category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Категорія")
+    unit = models.CharField("Од. виміру", max_length=20, default="шт")
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Категорія",
+    )
 
     # DECIMAL UPDATE: Ціна (2 знаки), Кількість (3 знаки)
     current_avg_price = models.DecimalField(
-        "Середня ціна",
-        max_digits=14,
-        decimal_places=2,
-        default=Decimal("0.00")
+        "Середня ціна", max_digits=14, decimal_places=2, default=Decimal("0.00")
     )
     min_limit = models.DecimalField(
         "Мін. залишок (ліміт)",
         max_digits=14,
         decimal_places=3,
-        default=Decimal("0.000")
+        default=Decimal("0.000"),
     )
 
     class Meta:
@@ -150,11 +165,11 @@ class Material(models.Model):
         from django.db.models import Sum
 
         agg = self.transactions.aggregate(
-            in_qty=Sum('quantity', filter=Q(transaction_type='IN')),
-            out_qty=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
+            in_qty=Sum("quantity", filter=Q(transaction_type="IN")),
+            out_qty=Sum("quantity", filter=Q(transaction_type__in=["OUT", "LOSS"])),
         )
-        in_qty = agg['in_qty'] or Decimal("0.000")
-        out_qty = agg['out_qty'] or Decimal("0.000")
+        in_qty = agg["in_qty"] or Decimal("0.000")
+        out_qty = agg["out_qty"] or Decimal("0.000")
 
         return (in_qty - out_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
 
@@ -176,20 +191,28 @@ class Material(models.Model):
             # Приходи з ціною 0 (наприклад, введення початкових залишків без ціни)
             # теж не враховуємо: інакше вони тягнуть середню ціну вниз.
             in_txs = locked_material.transactions.filter(
-                transaction_type='IN', transfer_group_id__isnull=True, price__gt=0
+                transaction_type="IN", transfer_group_id__isnull=True, price__gt=0
             )
 
             # Агрегуємо: sum(qty * price), sum(qty)
             aggregates = in_txs.aggregate(
-                total_value=Sum(F('quantity') * F('price'), output_field=DecimalField(max_digits=20, decimal_places=2)),
-                total_qty=Sum('quantity', output_field=DecimalField(max_digits=20, decimal_places=3))
+                total_value=Sum(
+                    F("quantity") * F("price"),
+                    output_field=DecimalField(max_digits=20, decimal_places=2),
+                ),
+                total_qty=Sum(
+                    "quantity",
+                    output_field=DecimalField(max_digits=20, decimal_places=3),
+                ),
             )
 
-            total_val = aggregates['total_value'] or Decimal("0.00")
-            total_qty = aggregates['total_qty'] or Decimal("0.000")
+            total_val = aggregates["total_value"] or Decimal("0.00")
+            total_qty = aggregates["total_qty"] or Decimal("0.000")
 
             if total_qty > 0:
-                new_price = (total_val / total_qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                new_price = (total_val / total_qty).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
                 # Оновлюємо через UPDATE запит для атомарності
                 Material.objects.filter(pk=self.pk).update(current_avg_price=new_price)
                 # Оновлюємо локальний об'єкт
@@ -198,7 +221,12 @@ class Material(models.Model):
 
 class ConstructionStage(models.Model):
     name = models.CharField("Етап будівництва", max_length=100)
-    warehouse = models.ForeignKey(Warehouse, on_delete=models.CASCADE, related_name='stages', verbose_name="Об'єкт")
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.CASCADE,
+        related_name="stages",
+        verbose_name="Об'єкт",
+    )
     start_date = models.DateField("Початок", null=True, blank=True)
     end_date = models.DateField("Кінець", null=True, blank=True)
     completed = models.BooleanField("Завершено", default=False)
@@ -215,95 +243,118 @@ class StageLimit(models.Model):
     """
     Ліміти матеріалів на етап (Кошторис).
     """
-    stage = models.ForeignKey(ConstructionStage, on_delete=models.CASCADE, related_name='limits')
+
+    stage = models.ForeignKey(
+        ConstructionStage, on_delete=models.CASCADE, related_name="limits"
+    )
     material = models.ForeignKey(Material, on_delete=models.CASCADE)
 
     # DECIMAL UPDATE: Кількість (3 знаки)
     planned_quantity = models.DecimalField(
-        "План. кількість",
-        max_digits=14,
-        decimal_places=3,
-        default=Decimal("0.000")
+        "План. кількість", max_digits=14, decimal_places=3, default=Decimal("0.000")
     )
 
     class Meta:
         verbose_name = "Ліміт матеріалу"
         verbose_name_plural = "Ліміти матеріалів (Кошторис)"
-        unique_together = [('stage', 'material')]
+        unique_together = [("stage", "material")]
 
 
 class Order(SoftDeleteMixin, models.Model):
     STATUS_CHOICES = [
-        ('new', 'Нова'),
-        ('rfq', 'Запит ціни (RFQ)'),
-        ('approved', 'Погоджено'),
-        ('purchasing', 'У закупівлі'),
-        ('transit', 'В дорозі'),
-        ('completed', 'Виконано / На складі'),
-        ('rejected', 'Відхилено'),
+        ("new", "Нова"),
+        ("rfq", "Запит ціни (RFQ)"),
+        ("approved", "Погоджено"),
+        ("purchasing", "У закупівлі"),
+        ("transit", "В дорозі"),
+        ("completed", "Виконано / На складі"),
+        ("rejected", "Відхилено"),
     ]
     PRIORITY_CHOICES = [
-        ('low', 'Низький'),
-        ('medium', 'Середній'),
-        ('high', 'Високий'),
-        ('critical', 'Критичний 🔥'),
+        ("low", "Низький"),
+        ("medium", "Середній"),
+        ("high", "Високий"),
+        ("critical", "Критичний 🔥"),
     ]
 
-    warehouse = models.ForeignKey(Warehouse, on_delete=models.CASCADE, verbose_name="Куди (Склад)")
-    status = models.CharField("Статус", max_length=20, choices=STATUS_CHOICES, default='new')
-    priority = models.CharField("Пріоритет", max_length=20, choices=PRIORITY_CHOICES, default='medium')
+    warehouse = models.ForeignKey(
+        Warehouse, on_delete=models.CASCADE, verbose_name="Куди (Склад)"
+    )
+    status = models.CharField(
+        "Статус", max_length=20, choices=STATUS_CHOICES, default="new"
+    )
+    priority = models.CharField(
+        "Пріоритет", max_length=20, choices=PRIORITY_CHOICES, default="medium"
+    )
 
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, verbose_name="Автор")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        verbose_name="Автор",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     expected_date = models.DateField("Очікувана дата", null=True, blank=True)
 
     note = models.TextField("Примітка", blank=True)
-    request_photo = models.ImageField(upload_to='orders/requests/', null=True, blank=True, verbose_name="Фото заявки")
+    request_photo = models.ImageField(
+        upload_to="orders/requests/", null=True, blank=True, verbose_name="Фото заявки"
+    )
 
     # Для логістики (якщо це переміщення з іншого складу)
-    source_warehouse = models.ForeignKey(Warehouse, on_delete=models.SET_NULL, null=True, blank=True, related_name='outgoing_orders', verbose_name="Звідки (якщо переміщення)")
+    source_warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="outgoing_orders",
+        verbose_name="Звідки (якщо переміщення)",
+    )
 
     # Підтвердження отримання
-    proof_photo = models.ImageField(upload_to='orders/proofs/', null=True, blank=True, verbose_name="Фото ТТН/Факт")
+    proof_photo = models.ImageField(
+        upload_to="orders/proofs/", null=True, blank=True, verbose_name="Фото ТТН/Факт"
+    )
 
     class Meta:
         verbose_name = "Заявка"
         verbose_name_plural = "Заявки"
-        ordering = ['-created_at']
+        ordering = ["-created_at"]
 
     def __str__(self):
         return f"Order #{self.id} ({self.get_status_display()})"
 
 
 class OrderItem(models.Model):
-    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
-    material = models.ForeignKey(Material, on_delete=models.PROTECT, verbose_name="Матеріал")
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    material = models.ForeignKey(
+        Material, on_delete=models.PROTECT, verbose_name="Матеріал"
+    )
 
     # DECIMAL UPDATE: Кількість (3 знаки)
     quantity = models.DecimalField(
-        "Кількість (План)",
-        max_digits=14,
-        decimal_places=3,
-        default=Decimal("0.000")
+        "Кількість (План)", max_digits=14, decimal_places=3, default=Decimal("0.000")
     )
     quantity_fact = models.DecimalField(
         "Кількість (Факт)",
         max_digits=14,
         decimal_places=3,
         default=Decimal("0.000"),
-        blank=True
+        blank=True,
     )
 
-    supplier = models.ForeignKey(Supplier, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Постачальник")
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Постачальник",
+    )
 
     # DECIMAL UPDATE: Ціна (2 знаки)
     supplier_price = models.DecimalField(
-        "Ціна закупки",
-        max_digits=14,
-        decimal_places=2,
-        null=True,
-        blank=True
+        "Ціна закупки", max_digits=14, decimal_places=2, null=True, blank=True
     )
 
     def __str__(self):
@@ -311,54 +362,79 @@ class OrderItem(models.Model):
 
 
 class OrderComment(models.Model):
-    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='comments')
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="comments")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     text = models.TextField("Коментар")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['created_at']
+        ordering = ["created_at"]
 
 
 class Transaction(SoftDeleteMixin, models.Model):
     TYPE_CHOICES = [
-        ('IN', 'Прихід'),
-        ('OUT', 'Списання'),
-        ('LOSS', 'Втрати / Бій'),
+        ("IN", "Прихід"),
+        ("OUT", "Списання"),
+        ("LOSS", "Втрати / Бій"),
         # 'TRANSFER' використовується тільки для відображення груп транзакцій,
         # у базі зберігаються як OUT + IN з transfer_group_id
     ]
 
     transaction_type = models.CharField("Тип", max_length=10, choices=TYPE_CHOICES)
-    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name='transactions')
-    material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name='transactions')
+    warehouse = models.ForeignKey(
+        Warehouse, on_delete=models.PROTECT, related_name="transactions"
+    )
+    material = models.ForeignKey(
+        Material, on_delete=models.PROTECT, related_name="transactions"
+    )
 
     # DECIMAL UPDATE: Кількість (3 знаки), Ціна (2 знаки)
     quantity = models.DecimalField("Кількість", max_digits=14, decimal_places=3)
-    price = models.DecimalField("Ціна (на момент)", max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    price = models.DecimalField(
+        "Ціна (на момент)", max_digits=14, decimal_places=2, default=Decimal("0.00")
+    )
 
     date = models.DateField("Дата операції", default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True
+    )
 
     description = models.CharField("Коментар", max_length=255, blank=True)
 
     # Зв'язки
-    order = models.ForeignKey(Order, on_delete=models.SET_NULL, null=True, blank=True, related_name='transactions')
-    stage = models.ForeignKey(ConstructionStage, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Етап робіт")
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="transactions",
+    )
+    stage = models.ForeignKey(
+        ConstructionStage,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Етап робіт",
+    )
 
     # Для переміщень (групує OUT та IN)
     transfer_group_id = models.UUIDField(null=True, blank=True, db_index=True)
 
-    photo = models.ImageField(upload_to='transactions/', null=True, blank=True, verbose_name="Фото підтвердження")
+    photo = models.ImageField(
+        upload_to="transactions/",
+        null=True,
+        blank=True,
+        verbose_name="Фото підтвердження",
+    )
 
     class Meta:
         verbose_name = "Транзакція"
         verbose_name_plural = "Транзакції"
-        ordering = ['-date', '-created_at']
+        ordering = ["-date", "-created_at"]
         indexes = [
-            models.Index(fields=['warehouse', 'material']),
-            models.Index(fields=['date']),
+            models.Index(fields=["warehouse", "material"]),
+            models.Index(fields=["date"]),
         ]
 
     def __str__(self):
@@ -366,39 +442,50 @@ class Transaction(SoftDeleteMixin, models.Model):
 
 
 class SupplierPrice(models.Model):
-    supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name='prices')
-    material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name='supplier_prices')
+    supplier = models.ForeignKey(
+        Supplier, on_delete=models.CASCADE, related_name="prices"
+    )
+    material = models.ForeignKey(
+        Material, on_delete=models.CASCADE, related_name="supplier_prices"
+    )
 
     # DECIMAL UPDATE: Ціна (2 знаки)
     price = models.DecimalField("Ціна (грн)", max_digits=14, decimal_places=2)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        unique_together = ('supplier', 'material')
+        unique_together = ("supplier", "material")
         indexes = [
-            models.Index(fields=['supplier', 'material'], name='sp_supplier_material_idx'),
+            models.Index(
+                fields=["supplier", "material"], name="sp_supplier_material_idx"
+            ),
         ]
 
 
 # --- AUDIT LOG ---
 
+
 class AuditLog(models.Model):
     ACTION_TYPES = [
-        ('LOGIN', 'Вхід в систему'),
-        ('LOGOUT', 'Вихід'),
-        ('CREATE', 'Створення'),
-        ('UPDATE', 'Зміна'),
-        ('DELETE', 'Видалення'),
-        ('ORDER_STATUS', 'Зміна статусу заявки'),
-        ('ORDER_RECEIVED', 'Прийом заявки'),
+        ("LOGIN", "Вхід в систему"),
+        ("LOGOUT", "Вихід"),
+        ("CREATE", "Створення"),
+        ("UPDATE", "Зміна"),
+        ("DELETE", "Видалення"),
+        ("ORDER_STATUS", "Зміна статусу заявки"),
+        ("ORDER_RECEIVED", "Прийом заявки"),
     ]
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
     action_type = models.CharField(max_length=20, choices=ACTION_TYPES)
 
-    content_type = models.ForeignKey(ContentType, on_delete=models.SET_NULL, null=True, blank=True)
+    content_type = models.ForeignKey(
+        ContentType, on_delete=models.SET_NULL, null=True, blank=True
+    )
     object_id = models.PositiveIntegerField(null=True, blank=True)
-    content_object = GenericForeignKey('content_type', 'object_id')
+    content_object = GenericForeignKey("content_type", "object_id")
 
     old_value = models.TextField(null=True, blank=True)
     new_value = models.TextField(null=True, blank=True)
@@ -406,29 +493,33 @@ class AuditLog(models.Model):
         "Змінені поля",
         null=True,
         blank=True,
-        help_text='JSON: {"field": {"old": "...", "new": "...", "label": "..."}}'
+        help_text='JSON: {"field": {"old": "...", "new": "...", "label": "..."}}',
     )
 
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Запис аудиту'
-        verbose_name_plural = 'Журнал аудиту (Audit Log)'
-        ordering = ['-timestamp']
+        verbose_name = "Запис аудиту"
+        verbose_name_plural = "Журнал аудиту (Audit Log)"
+        ordering = ["-timestamp"]
 
 
 class UserProfile(models.Model):
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile')
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile"
+    )
     phone = models.CharField(max_length=20, blank=True)
-    photo = models.ImageField(upload_to='avatars/', null=True, blank=True)
+    photo = models.ImageField(upload_to="avatars/", null=True, blank=True)
     position = models.CharField("Посада", max_length=100, blank=True)
-    warehouses = models.ManyToManyField(Warehouse, blank=True, verbose_name='Доступні склади')
+    warehouses = models.ManyToManyField(
+        Warehouse, blank=True, verbose_name="Доступні склади"
+    )
     telegram_chat_id = models.CharField(
         "Telegram Chat ID",
         max_length=50,
         blank=True,
-        help_text="ID чату Telegram для отримання сповіщень. Дізнайтесь у @userinfobot."
+        help_text="ID чату Telegram для отримання сповіщень. Дізнайтесь у @userinfobot.",
     )
 
     def __str__(self):
@@ -437,12 +528,14 @@ class UserProfile(models.Model):
 
 # --- SIGNALS ---
 
+
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
 def create_user_profile(sender, instance, created, **kwargs):
     if created:
         UserProfile.objects.get_or_create(user=instance)
 
+
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
 def save_user_profile(sender, instance, **kwargs):
-    if hasattr(instance, 'profile'):
+    if hasattr(instance, "profile"):
         instance.profile.save()

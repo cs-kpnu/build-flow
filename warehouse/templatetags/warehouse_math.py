@@ -3,7 +3,8 @@ from decimal import Decimal, InvalidOperation
 
 register = template.Library()
 
-@register.filter(name='abs_value')
+
+@register.filter(name="abs_value")
 def abs_value(value):
     """
     Повертає модуль числа (absolute value).

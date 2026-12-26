@@ -10,17 +10,17 @@
 не бачать кошик і не змінюють залишки.
 """
 
-LOGISTICS_GROUP = 'Logistics'
-FINANCE_GROUP = 'Finance'
+LOGISTICS_GROUP = "Logistics"
+FINANCE_GROUP = "Finance"
 
 
 def _group_names(user):
     """Назви груп користувача, кешовані на об'єкті user на час запиту."""
     if not user.is_authenticated:
         return frozenset()
-    cached = getattr(user, '_role_group_names', None)
+    cached = getattr(user, "_role_group_names", None)
     if cached is None:
-        cached = frozenset(user.groups.values_list('name', flat=True))
+        cached = frozenset(user.groups.values_list("name", flat=True))
         user._role_group_names = cached
     return cached
 
