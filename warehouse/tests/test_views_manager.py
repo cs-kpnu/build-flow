@@ -7,7 +7,6 @@ Tests for views/manager.py:
   - order_reject
   - order_to_purchasing
   - split_order
-  - create_po
 """
 
 from django.urls import reverse
@@ -97,10 +96,21 @@ class OrderApproveTests(BaseTestCase):
         super().setUp()
         self.order = self.make_order(status="new")
 
-    def test_get_shows_confirmation_page(self):
+    def test_order_page_approves_in_one_press(self):
+        self.login_staff()
+        resp = self.client.get(reverse("manager_order_detail", args=[self.order.pk]))
+        url = reverse("order_approve", args=[self.order.pk])
+        self.assertContains(resp, f'<form method="post" action="{url}"')
+        self.assertNotContains(resp, f'href="{url}"')
+
+    def test_get_changes_nothing_and_opens_the_order(self):
         self.login_staff()
         resp = self.client.get(reverse("order_approve", args=[self.order.pk]))
-        self.assertEqual(resp.status_code, 200)
+        self.assertRedirects(
+            resp, reverse("manager_order_detail", args=[self.order.pk])
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "new")
 
     def test_post_changes_status_to_approved(self):
         self.login_staff()
@@ -128,6 +138,11 @@ class OrderRejectTests(BaseTestCase):
     def setUp(self):
         super().setUp()
         self.order = self.make_order(status="new")
+
+    def test_get_asks_for_a_reason(self):
+        self.login_staff()
+        resp = self.client.get(reverse("order_reject", args=[self.order.pk]))
+        self.assertContains(resp, 'name="reason"')
 
     def test_post_changes_status_to_rejected(self):
         self.login_staff()
@@ -174,10 +189,14 @@ class OrderToPurchasingTests(BaseTestCase):
         # Status should remain 'new', not change
         self.assertEqual(self.order.status, "new")
 
-    def test_get_shows_confirmation_page(self):
+    def test_get_changes_nothing_and_opens_the_order(self):
         self.login_staff()
         resp = self.client.get(reverse("order_to_purchasing", args=[self.order.pk]))
-        self.assertEqual(resp.status_code, 200)
+        self.assertRedirects(
+            resp, reverse("manager_order_detail", args=[self.order.pk])
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "approved")
 
 
 class SplitOrderTests(BaseTestCase):
@@ -206,15 +225,3 @@ class SplitOrderTests(BaseTestCase):
         self.login_foreman()
         resp = self.client.get(reverse("split_order", args=[self.order.pk]))
         self.assertEqual(resp.status_code, 403)
-
-
-class CreatePoTests(BaseTestCase):
-    def setUp(self):
-        super().setUp()
-        self.order = self.make_order()
-
-    def test_redirects_to_print_order_pdf(self):
-        self.login_staff()
-        resp = self.client.get(reverse("manager_process_order", args=[self.order.pk]))
-        # manager_process_order either renders a stub page or redirects
-        self.assertIn(resp.status_code, [200, 302])

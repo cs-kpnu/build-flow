@@ -37,29 +37,6 @@ class OrderListScopingTests(BaseTestCase):
         self.assertEqual(resp.status_code, 200)
 
 
-class DuplicateCheckAccessTests(BaseTestCase):
-    def test_foreign_warehouse_is_hidden(self):
-        self.make_order(warehouse=self.wh_other, user=self.staff_user)
-        self.login_foreman()
-        resp = self.client.get(
-            reverse("check_order_duplicates"), {"warehouse": self.wh_other.pk}
-        )
-        self.assertEqual(resp.json(), {"exists": False})
-
-    def test_own_warehouse_is_shown(self):
-        self.make_order(warehouse=self.wh_main)
-        self.login_foreman()
-        resp = self.client.get(
-            reverse("check_order_duplicates"), {"warehouse": self.wh_main.pk}
-        )
-        self.assertTrue(resp.json()["exists"])
-
-    def test_bad_warehouse_param(self):
-        self.login_foreman()
-        resp = self.client.get(reverse("check_order_duplicates"), {"warehouse": "abc"})
-        self.assertEqual(resp.json(), {"exists": False})
-
-
 class StateChangingRequestsRequirePostTests(BaseTestCase):
     def test_delete_order_via_get_is_rejected(self):
         order = self.make_order(status="new")

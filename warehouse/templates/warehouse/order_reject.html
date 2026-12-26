@@ -1,0 +1,30 @@
+{% extends 'warehouse/base.html' %}
+
+{% block title %}Відхилити заявку #{{ order.id }}{% endblock %}
+
+{% block content %}
+<div class="container d-flex justify-content-center align-items-center" style="min-height: 70vh;">
+    <div class="card shadow-lg border-0" style="max-width: 500px; width: 100%;">
+        <div class="card-header text-center py-4 border-0">
+            <div class="display-1 text-danger mb-3"><i class="bi bi-x-circle"></i></div>
+            <h3 class="fw-bold">Відхилити заявку #{{ order.id }}?</h3>
+        </div>
+
+        <div class="card-body px-5">
+            <p class="text-center text-muted mb-4">Заявка буде закрита без виконання.</p>
+
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-danger" for="reason">Причина відхилення (Обов'язково)</label>
+                    <textarea name="reason" id="reason" class="form-control" rows="3" placeholder="Наприклад: Немає бюджету, дублікат..." required></textarea>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-lg btn-danger shadow-sm">Так, відхилити</button>
+                    <a href="{% url 'manager_order_detail' order.id %}" class="btn btn-light text-muted">Скасувати</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

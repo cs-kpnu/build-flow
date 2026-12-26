@@ -95,28 +95,7 @@
     <div class="card bg-dark border-info mb-4 shadow-sm">
         <div class="card-body">
             <h6 class="text-info fw-bold mb-3"><i class="bi bi-truck"></i> ВАНТАЖ У ДОРОЗІ</h6>
-            
-            <div class="row g-2 mb-3 small text-white">
-                {% if order.vehicle_number %}
-                <div class="col-6">
-                    <span class="text-secondary d-block">Авто:</span>
-                    <span class="fw-bold fs-6">{{ order.vehicle_number }}</span>
-                </div>
-                {% endif %}
-                {% if order.driver_name %}
-                <div class="col-6">
-                    <span class="text-secondary d-block">Водій:</span>
-                    <span class="fw-bold">{{ order.driver_name }}</span>
-                </div>
-                {% endif %}
-            </div>
-            
-            {% if order.driver_phone %}
-                <a href="tel:{{ order.driver_phone }}" class="btn btn-outline-light w-100 mb-3 btn-sm">
-                    <i class="bi bi-telephone me-2"></i> {{ order.driver_phone }}
-                </a>
-            {% endif %}
-            
+
             <a href="{% url 'confirm_receipt' order.id %}" class="btn btn-success w-100 fw-bold py-3 shadow">
                 <i class="bi bi-box-seam me-2"></i> ПРИЙНЯТИ ТОВАР
             </a>

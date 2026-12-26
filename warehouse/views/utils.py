@@ -468,11 +468,10 @@ from ..decorators import rate_limit
 
 @login_required
 @rate_limit(requests_per_minute=60, key_prefix="ajax_stock")
-def ajax_warehouse_stock(request, warehouse_id=None):
+def ajax_warehouse_stock(request, warehouse_id):
     """
     AJAX API: Повертає залишки по конкретному складу.
-    URL: /ajax/warehouse/<int:warehouse_id>/stock/ (REST-style)
-    URL: /ajax/warehouse-stock/?warehouse_id=123 (Legacy support)
+    URL: /ajax/warehouse/<int:warehouse_id>/stock/
 
     JSON Response:
     {
@@ -483,21 +482,8 @@ def ajax_warehouse_stock(request, warehouse_id=None):
       ]
     }
     """
-    # 1. Визначаємо warehouse_id з аргументів або GET-параметрів
-    if warehouse_id is None:
-        warehouse_id = request.GET.get("warehouse_id")
-
-    if not warehouse_id:
-        return JsonResponse({"error": "Missing warehouse_id"}, status=400)
-
     try:
-        wh_id_int = int(warehouse_id)
-    except (TypeError, ValueError):
-        # ВИПРАВЛЕНО: повертаємо 404 замість 400 для нечислового ID, щоб відповідати тестам
-        return JsonResponse({"error": "Invalid ID"}, status=404)
-
-    try:
-        warehouse = Warehouse.objects.get(pk=wh_id_int)
+        warehouse = Warehouse.objects.get(pk=warehouse_id)
         # Перевірка доступу
         enforce_warehouse_access_or_404(request.user, warehouse)
     except (Warehouse.DoesNotExist, Http404):

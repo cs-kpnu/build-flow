@@ -50,11 +50,7 @@ def project_dashboard(request):
         balance = balances.get(wh.id, {})
 
         for material, qty in balance.items():
-            # 🔥 ВИПРАВЛЕНО: material - це об'єкт моделі, використовуємо getattr замість .get()
-            # Також підтримуємо обидва варіанти назви поля (min_limit або min_stock)
-            min_limit = getattr(material, "min_limit", 0) or getattr(
-                material, "min_stock", 0
-            )
+            min_limit = material.min_limit or 0
 
             if min_limit > 0 and qty <= min_limit:
                 critical_items.append(

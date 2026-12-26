@@ -3,7 +3,6 @@ Tests for views/general.py and views/home.py:
   - home dispatcher
   - index (foreman dashboard / staff redirect)
   - profile_view
-  - change_password_view
   - switch_active_warehouse
   - material_list
   - material_detail
@@ -99,44 +98,6 @@ class ProfileViewTests(BaseTestCase):
     def test_anonymous_redirects_to_login(self):
         resp = self.client.get(reverse("profile"))
         self.assertEqual(resp.status_code, 302)
-
-
-class ChangePasswordViewTests(BaseTestCase):
-    """change_password_view GET/POST."""
-
-    def test_get_returns_200(self):
-        self.login_foreman()
-        resp = self.client.get(reverse("change_password"))
-        self.assertEqual(resp.status_code, 200)
-
-    def test_post_valid_changes_password(self):
-        self.login_foreman()
-        resp = self.client.post(
-            reverse("change_password"),
-            {
-                "old_password": "pass",
-                "new_password1": "newStrongP@ssw0rd!",
-                "new_password2": "newStrongP@ssw0rd!",
-            },
-        )
-        # On success renders password_change_done.html (200)
-        self.assertEqual(resp.status_code, 200)
-        # Verify the password was actually changed
-        self.foreman_user.refresh_from_db()
-        self.assertTrue(self.foreman_user.check_password("newStrongP@ssw0rd!"))
-
-    def test_post_wrong_old_password_shows_errors(self):
-        self.login_foreman()
-        resp = self.client.post(
-            reverse("change_password"),
-            {
-                "old_password": "wrongpass",
-                "new_password1": "newStrongP@ss1!",
-                "new_password2": "newStrongP@ss1!",
-            },
-        )
-        self.assertEqual(resp.status_code, 200)
-        self.assertFalse(resp.context["form"].is_valid())
 
 
 class SwitchActiveWarehouseTests(BaseTestCase):

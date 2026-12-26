@@ -41,13 +41,6 @@
         font-size: 0.7rem;
         padding: 0.25em 0.5em;
     }
-    .vehicle-info {
-        background: linear-gradient(135deg, #e0f7fa 0%, #e1f5fe 100%);
-        border: 1px solid #b2ebf2;
-        border-radius: 8px;
-        padding: 0.5rem 0.75rem;
-        font-size: 0.875rem;
-    }
     .empty-state {
         padding: 3rem 1rem;
         text-align: center;
@@ -197,21 +190,6 @@
                             {% endif %}
                         </div>
 
-                        {% if order.vehicle_number or order.driver_name %}
-                        <div class="vehicle-info mt-2 mb-2">
-                            <i class="bi bi-truck-front-fill text-info me-2"></i>
-                            <strong>{{ order.vehicle_number|default:"—" }}</strong>
-                            {% if order.driver_name %}
-                                <span class="text-muted ms-2">({{ order.driver_name }})</span>
-                            {% endif %}
-                            {% if order.driver_phone %}
-                                <a href="tel:{{ order.driver_phone }}" class="ms-2 text-decoration-none">
-                                    <i class="bi bi-telephone"></i>
-                                </a>
-                            {% endif %}
-                        </div>
-                        {% endif %}
-
                         <div class="d-flex align-items-center gap-2 mt-2 mb-2 p-2 bg-body-secondary rounded">
                             <div class="text-muted small text-truncate" style="max-width: 40%;">
                                 {% if order.source_warehouse %}
@@ -250,7 +228,7 @@
 {# === SHIP MODAL === #}
 <div class="modal fade" id="shipModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <form method="post" enctype="multipart/form-data" id="shipForm" class="modal-content border-0 shadow-lg">
+        <form method="post" id="shipForm" class="modal-content border-0 shadow-lg">
             {% csrf_token %}
             <div class="modal-header bg-primary text-white border-0">
                 <h5 class="modal-title fw-bold">
@@ -267,26 +245,15 @@
                     <i class="bi bi-info-circle me-1"></i>Дані логістики
                 </h6>
 
-                <div class="mb-3">
-                    <label class="form-label small fw-bold">Водій (ПІБ)</label>
-                    <input type="text" name="driver_name" class="form-control" placeholder="Іванов Іван Іванович">
-                </div>
-
                 <div class="row g-3 mb-3">
                     <div class="col-6">
-                        <label class="form-label small fw-bold">Телефон водія</label>
-                        <input type="tel" name="driver_phone" class="form-control" placeholder="+380501234567">
+                        <label class="form-label small fw-bold" for="driver_phone">Телефон водія</label>
+                        <input type="tel" name="driver_phone" id="driver_phone" class="form-control" placeholder="+380501234567">
                     </div>
                     <div class="col-6">
-                        <label class="form-label small fw-bold">Номер авто</label>
-                        <input type="text" name="vehicle_number" class="form-control" placeholder="АА 1234 ВВ">
+                        <label class="form-label small fw-bold" for="vehicle_number">Номер авто</label>
+                        <input type="text" name="vehicle_number" id="vehicle_number" class="form-control" placeholder="АА 1234 ВВ">
                     </div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label small fw-bold">Фото ТТН / Накладної</label>
-                    <input type="file" name="shipping_doc" class="form-control" accept="image/*,.pdf">
-                    <div class="form-text">Скан документа, який побачить прораб при прийомі</div>
                 </div>
             </div>
             <div class="modal-footer bg-body-secondary border-0">

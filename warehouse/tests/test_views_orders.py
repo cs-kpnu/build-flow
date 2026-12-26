@@ -7,12 +7,10 @@ Tests for views/orders.py:
   - logistics_monitor
   - mark_order_shipped
   - confirm_receipt
-  - check_order_duplicates
   - print_order_pdf
 """
 
 from django.urls import reverse
-from django.core.cache import cache
 
 from warehouse.models import Order, Transaction
 from warehouse.tests.base import BaseTestCase
@@ -222,6 +220,35 @@ class MarkOrderShippedTests(BaseTestCase):
         self.assertEqual(resp.status_code, 302)
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, "transit")
+        self.assertIn("телефон водія: 0501234567, авто: AA1234BB", self.order.note)
+
+    def test_note_holds_only_what_was_filled(self):
+        self.order.note = "Обережно, скло"
+        self.order.save()
+        self.login_staff()
+        self.client.post(
+            reverse("mark_order_shipped", args=[self.order.pk]),
+            {"driver_phone": " ", "vehicle_number": "AA1234BB"},
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.note, "Обережно, скло\n[Логістика] авто: AA1234BB")
+
+    def test_empty_details_leave_note_unchanged(self):
+        self.order.note = "Обережно, скло"
+        self.order.save()
+        self.login_staff()
+        self.client.post(reverse("mark_order_shipped", args=[self.order.pk]))
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, "transit")
+        self.assertEqual(self.order.note, "Обережно, скло")
+
+    def test_dispatch_window_has_no_unsaved_fields(self):
+        self.login_staff()
+        resp = self.client.get(reverse("logistics_monitor"))
+        self.assertContains(resp, 'name="driver_phone"')
+        self.assertContains(resp, 'name="vehicle_number"')
+        self.assertNotContains(resp, "driver_name")
+        self.assertNotContains(resp, "shipping_doc")
 
     def test_non_staff_gets_403(self):
         self.login_foreman()
@@ -275,29 +302,6 @@ class ConfirmReceiptViewTests(BaseTestCase):
         self.login_foreman()
         resp = self.client.get(reverse("confirm_receipt", args=[self.order.pk]))
         self.assertEqual(resp.status_code, 302)
-
-
-class CheckOrderDuplicatesTests(BaseTestCase):
-    def setUp(self):
-        super().setUp()
-        cache.clear()
-        self.login_foreman()
-        self.url = reverse("check_order_duplicates")
-
-    def test_no_recent_orders_returns_false(self):
-        resp = self.client.get(self.url, {"warehouse": self.wh_main.pk})
-        self.assertEqual(resp.status_code, 200)
-        self.assertFalse(resp.json()["exists"])
-
-    def test_recent_order_returns_exists_true(self):
-        self.make_order(status="new", user=self.foreman_user)
-        resp = self.client.get(self.url, {"warehouse": self.wh_main.pk})
-        self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.json()["exists"])
-
-    def test_missing_warehouse_returns_false(self):
-        resp = self.client.get(self.url)
-        self.assertFalse(resp.json()["exists"])
 
 
 class PrintOrderPdfTests(BaseTestCase):

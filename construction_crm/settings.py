@@ -40,7 +40,6 @@ def parse_csv(value):
 DJANGO_ENV = os.getenv("DJANGO_ENV", "development").strip()
 
 # SAFEGUARD: Перевіряємо, яка команда запущена
-IS_RUNSERVER = "runserver" in sys.argv
 IS_CHECK_OR_TEST = "check" in sys.argv or "test" in sys.argv
 
 # --- SECURITY WARNING: keep the secret key used in production secret! ---

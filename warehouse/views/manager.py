@@ -302,44 +302,41 @@ def order_approve(request, pk):
     order = get_object_or_404(Order.objects.select_related("warehouse"), pk=pk)
     enforce_warehouse_access_or_404(request.user, order.warehouse)
 
-    if request.method == "POST":
-        if order.status not in ("new", "rfq"):
-            messages.error(
-                request,
-                f"Погодити можна лише нову заявку. Поточний статус: {order.get_status_display()}.",
-            )
-            return redirect("manager_order_detail", pk=pk)
-
-        old_status = order.get_status_display()
-        order.status = "approved"
-        order._actor = request.user
-        order.save()
-
-        OrderComment.objects.create(
-            order=order,
-            author=request.user,
-            text="✅ Заявку погоджено. Передано в закупівлю.",
-        )
-        log_audit(
-            request,
-            "ORDER_STATUS",
-            order,
-            changed_fields={
-                "status": {
-                    "old": old_status,
-                    "new": order.get_status_display(),
-                    "label": "Статус",
-                }
-            },
-        )
-        messages.success(request, f"Заявку #{order.id} погоджено!")
+    # Старе посилання на сторінку підтвердження веде до заявки
+    if request.method != "POST":
         return redirect("manager_order_detail", pk=pk)
 
-    return render(
-        request,
-        "warehouse/order_confirm_action.html",
-        {"order": order, "action": "approve", "title": "Погодити заявку?"},
+    if order.status not in ("new", "rfq"):
+        messages.error(
+            request,
+            f"Погодити можна лише нову заявку. Поточний статус: {order.get_status_display()}.",
+        )
+        return redirect("manager_order_detail", pk=pk)
+
+    old_status = order.get_status_display()
+    order.status = "approved"
+    order._actor = request.user
+    order.save()
+
+    OrderComment.objects.create(
+        order=order,
+        author=request.user,
+        text="✅ Заявку погоджено. Передано в закупівлю.",
     )
+    log_audit(
+        request,
+        "ORDER_STATUS",
+        order,
+        changed_fields={
+            "status": {
+                "old": old_status,
+                "new": order.get_status_display(),
+                "label": "Статус",
+            }
+        },
+    )
+    messages.success(request, f"Заявку #{order.id} погоджено!")
+    return redirect("manager_order_detail", pk=pk)
 
 
 @staff_required
@@ -393,11 +390,7 @@ def order_reject(request, pk):
         messages.warning(request, f"Заявку #{order.id} відхилено.")
         return redirect("manager_order_detail", pk=pk)
 
-    return render(
-        request,
-        "warehouse/order_confirm_action.html",
-        {"order": order, "action": "reject", "title": "Відхилити заявку?"},
-    )
+    return render(request, "warehouse/order_reject.html", {"order": order})
 
 
 @staff_required
@@ -408,42 +401,39 @@ def order_to_purchasing(request, pk):
     order = get_object_or_404(Order.objects.select_related("warehouse"), pk=pk)
     enforce_warehouse_access_or_404(request.user, order.warehouse)
 
-    if request.method == "POST":
-        if order.status != "approved":
-            messages.error(
-                request,
-                "Заявку можна передати в закупівлю лише зі статусу 'Погоджено'.",
-            )
-            return redirect("manager_order_detail", pk=pk)
-
-        old_status = order.get_status_display()
-        order.status = "purchasing"
-        order._actor = request.user
-        order.save()
-
-        OrderComment.objects.create(
-            order=order, author=request.user, text="🛒 Заявку передано в закупівлю."
-        )
-        log_audit(
-            request,
-            "ORDER_STATUS",
-            order,
-            changed_fields={
-                "status": {
-                    "old": old_status,
-                    "new": order.get_status_display(),
-                    "label": "Статус",
-                }
-            },
-        )
-        messages.success(request, f"Заявку #{order.id} передано в закупівлю!")
+    # Старе посилання на сторінку підтвердження веде до заявки
+    if request.method != "POST":
         return redirect("manager_order_detail", pk=pk)
 
-    return render(
-        request,
-        "warehouse/order_confirm_action.html",
-        {"order": order, "action": "purchasing", "title": "Передати в закупівлю?"},
+    if order.status != "approved":
+        messages.error(
+            request,
+            "Заявку можна передати в закупівлю лише зі статусу 'Погоджено'.",
+        )
+        return redirect("manager_order_detail", pk=pk)
+
+    old_status = order.get_status_display()
+    order.status = "purchasing"
+    order._actor = request.user
+    order.save()
+
+    OrderComment.objects.create(
+        order=order, author=request.user, text="🛒 Заявку передано в закупівлю."
     )
+    log_audit(
+        request,
+        "ORDER_STATUS",
+        order,
+        changed_fields={
+            "status": {
+                "old": old_status,
+                "new": order.get_status_display(),
+                "label": "Статус",
+            }
+        },
+    )
+    messages.success(request, f"Заявку #{order.id} передано в закупівлю!")
+    return redirect("manager_order_detail", pk=pk)
 
 
 # ==============================================================================
@@ -509,14 +499,3 @@ def split_order(request, pk):
 # Aliases
 manager_dashboard = dashboard
 manager_order_detail = order_detail
-
-
-@staff_required
-def manager_process_order(request, pk):
-    """
-    Редирект на деталі заявки, оскільки процес погодження змінено.
-    Відображає шаблон-повідомлення.
-    """
-    order = get_object_or_404(Order.objects.select_related("warehouse"), pk=pk)
-    enforce_warehouse_access_or_404(request.user, order.warehouse)
-    return render(request, "warehouse/manager_process_order.html", {"order": order})
