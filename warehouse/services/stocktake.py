@@ -17,7 +17,7 @@ from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from ..models import Material, Transaction
+from ..models import Material, Transaction, Warehouse
 from ..templatetags.warehouse_math import qty as format_qty
 
 ZERO = Decimal("0.000")
@@ -389,6 +389,9 @@ def apply_count(warehouse, entries, user, comment=""):
     різниця вже інша. Це ж захищає від подвійного натискання.
     Повертає (рядки з різницею, створені транзакції).
     """
+    # Два однакові запити разом (подвійне натискання) не мають створити
+    # новий матеріал двічі, тож інвентаризації складів ідуть по черзі
+    list(Warehouse.objects.select_for_update().order_by("pk"))
     changed = [e["new"]["name"] for e in entries if e.get("new") and _resolve_new(e)]
 
     known = sorted(e["material"].pk for e in entries if e.get("material"))
