@@ -188,11 +188,7 @@ window.CreateOrder = {
                 if (newSelect && typeof TomSelect !== 'undefined') {
                     // Невелика затримка, щоб DOM оновився
                     setTimeout(function() {
-                        new TomSelect(newSelect, {
-                            create: false,
-                            sortField: { field: "text", direction: "asc" },
-                            placeholder: "Оберіть матеріал..."
-                        });
+                        window.initTomSelect(newSelect);
                     }, 10);
                 }
             });

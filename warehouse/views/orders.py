@@ -14,7 +14,13 @@ import logging
 logger = logging.getLogger("warehouse")
 
 from ..models import Order, Transaction
-from ..forms import OrderForm, OrderItemFormSet, validate_image_file
+from ..forms import (
+    EMPTY_ORDER_ERROR,
+    OrderForm,
+    OrderItemFormSet,
+    order_is_empty,
+    validate_image_file,
+)
 from ..services import inventory
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
@@ -136,7 +142,12 @@ def create_order(request):
         form = OrderForm(request.POST, request.FILES, user=request.user)
         formset = OrderItemFormSet(request.POST)
 
-        if form.is_valid() and formset.is_valid():
+        valid = form.is_valid() and formset.is_valid()
+        if valid and order_is_empty(form, formset):
+            form.add_error(None, EMPTY_ORDER_ERROR)
+            valid = False
+
+        if valid:
             try:
                 with transaction.atomic():
                     order = form.save(commit=False)
@@ -161,7 +172,10 @@ def create_order(request):
                     request, "Помилка при створенні заявки. Спробуйте ще раз."
                 )
     else:
-        form = OrderForm(user=request.user)
+        form = OrderForm(
+            user=request.user,
+            initial={"warehouse": request.session.get("active_warehouse_id")},
+        )
         formset = OrderItemFormSet()
 
     return render(
@@ -206,7 +220,12 @@ def edit_order(request, pk):
         form = OrderForm(request.POST, request.FILES, instance=order, user=request.user)
         formset = OrderItemFormSet(request.POST, instance=order)
 
-        if form.is_valid() and formset.is_valid():
+        valid = form.is_valid() and formset.is_valid()
+        if valid and order_is_empty(form, formset):
+            form.add_error(None, EMPTY_ORDER_ERROR)
+            valid = False
+
+        if valid:
             try:
                 with transaction.atomic():
                     old_snapshot = capture_order_snapshot(order)

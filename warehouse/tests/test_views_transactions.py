@@ -198,8 +198,8 @@ class AddTransferViewTests(BaseTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn("stock_json", resp.context)
 
-    def test_post_valid_transfer_redirects_to_journal(self):
-        self.login_foreman()
+    def test_post_valid_transfer_redirects_manager_to_journal(self):
+        self.login_staff()
         resp = self.client.post(reverse("add_transfer"), self._post_transfer())
         self.assertRedirects(
             resp, reverse("transfer_journal"), fetch_redirect_response=False

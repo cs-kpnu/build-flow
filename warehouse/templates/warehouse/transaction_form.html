@@ -64,13 +64,13 @@
                     <label class="form-label d-block text-start mb-2">Що робимо?</label>
                     <div class="btn-group w-100" role="group">
                         
-                        <input type="radio" class="btn-check" name="transaction_type" id="type_out" value="OUT" checked>
+                        <input type="radio" class="btn-check" name="transaction_type" id="type_out" value="OUT" {% if selected_type == "OUT" %}checked{% endif %}>
                         <label class="btn btn-outline-warning py-3" for="type_out">
                             <i class="bi bi-hammer fs-4 d-block mb-1"></i>
                             На роботи
                         </label>
 
-                        <input type="radio" class="btn-check" name="transaction_type" id="type_loss" value="LOSS">
+                        <input type="radio" class="btn-check" name="transaction_type" id="type_loss" value="LOSS" {% if selected_type == "LOSS" %}checked{% endif %}>
                         <label class="btn btn-outline-danger py-3" for="type_loss">
                             <i class="bi bi-trash3 fs-4 d-block mb-1"></i>
                             Списання (Бій)
@@ -78,7 +78,7 @@
                         
                         <!-- Опція "Прихід" прихована для звичайних користувачів -->
                         {% if user.is_staff or user.is_superuser %}
-                        <input type="radio" class="btn-check" name="transaction_type" id="type_in" value="IN">
+                        <input type="radio" class="btn-check" name="transaction_type" id="type_in" value="IN" {% if selected_type == "IN" %}checked{% endif %}>
                         <label class="btn btn-outline-success py-3" for="type_in">
                             <i class="bi bi-box-seam fs-4 d-block mb-1"></i>
                             Прихід (Кор.)
@@ -95,7 +95,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Дата операції</label>
-                        <input type="date" name="date" class="form-control" value="{% now 'Y-m-d' %}">
+                        <input type="date" name="date" class="form-control" value="{{ selected_date }}">
                     </div>
                 </div>
 

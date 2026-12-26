@@ -30,6 +30,7 @@ from ..models import (
 )
 from ..forms import UserUpdateForm, ProfileUpdateForm
 from .utils import get_user_warehouses, get_warehouse_balance, check_access, log_audit
+from .foreman import incoming_orders
 from ..decorators import rate_limit, staff_required
 
 # ==============================================================================
@@ -94,13 +95,18 @@ def index(request):
 
         # Останні активні заявки для цього складу
         if active_wh:
+            active_orders = Order.objects.filter(warehouse=active_wh).exclude(
+                status__in=["completed", "rejected"]
+            )
+            context["active_orders_count"] = active_orders.count()
             context["my_orders"] = (
-                Order.objects.filter(warehouse=active_wh)
-                .exclude(status__in=["completed", "rejected"])
-                .select_related("created_by")
+                active_orders.select_related("created_by")
                 .prefetch_related("items__material")
                 .order_by("-updated_at")[:5]
             )
+        context["incoming_count"] = (
+            incoming_orders(request.user).filter(status="transit").count()
+        )
 
         return render(request, "warehouse/index.html", context)
 
@@ -140,7 +146,12 @@ def profile_view(request):
 
         p_form = ProfileUpdateForm(instance=request.user.profile)
 
-    context = {"u_form": u_form, "p_form": p_form}
+    context = {
+        "u_form": u_form,
+        "p_form": p_form,
+        "assigned_warehouses": get_user_warehouses(request.user),
+        "active_wh_id": request.session.get("active_warehouse_id"),
+    }
     return render(request, "warehouse/profile.html", context)
 
 

@@ -1,4 +1,7 @@
 {% extends 'warehouse/base.html' %}
+{% load warehouse_math %}
+
+{% block html_theme %}{% if role == 'foreman' %}data-bs-theme="dark" data-fixed-theme{% else %}data-bs-theme="light"{% endif %}{% endblock %}
 
 {% block title %}
     {% if role == 'foreman' %}Кабінет Прораба{% else %}Дашборд{% endif %}
@@ -111,43 +114,13 @@
     /* Бейджі */
     .badge-soft {
         background-color: rgba(255, 255, 255, 0.1);
-        color: var(--bs-body-bg);
+        color: #fff;
         border: 1px solid rgba(255, 255, 255, 0.1);
     }
 
     /* Тексти */
     .text-muted { color: #888 !important; }
-    h1, h2, h3, h4, h5, h6 { color: var(--bs-body-bg); }
-
-    /* Меню (Sidebar) */
-    .offcanvas-dark {
-        background-color: #1f1f1f;
-        color: var(--bs-body-bg);
-    }
-    .offcanvas-dark .btn-close {
-        filter: invert(1);
-    }
-    .sidebar-link {
-        display: flex;
-        align-items: center;
-        padding: 12px 16px;
-        color: #e0e0e0;
-        text-decoration: none;
-        border-radius: 8px;
-        margin-bottom: 4px;
-        transition: background-color 0.2s, padding-left 0.2s;
-    }
-    .sidebar-link:hover, .sidebar-link.active {
-        background-color: #333;
-        color: var(--bs-body-bg);
-        padding-left: 20px;
-    }
-    .sidebar-link i {
-        font-size: 1.2rem;
-        margin-right: 12px;
-        width: 24px;
-        text-align: center;
-    }
+    h1, h2, h3, h4, h5, h6 { color: #fff; }
 
     /* Стилі для QR сканера */
     #reader {
@@ -217,13 +190,6 @@
     <!-- HEADER -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div class="d-flex align-items-center">
-            {% if role == 'foreman' %}
-            <!-- Кнопка меню (Гамбургер) -->
-            <button class="btn btn-dark border-secondary me-3" type="button" data-bs-toggle="offcanvas" data-bs-target="#foremanSidebar">
-                <i class="bi bi-list fs-5"></i>
-            </button>
-            {% endif %}
-            
             <div>
                 <h2 class="fw-bold mb-0 h3">
                     {% if role == 'manager' %}
@@ -237,13 +203,25 @@
         </div>
         
         {% if role == 'foreman' %}
-        <form method="get" action="{% url 'profile' %}">
-            <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 d-flex align-items-center gap-2 text-light border-secondary" type="submit" style="background: rgba(255,255,255,0.05);">
-                <i class="bi bi-geo-alt-fill text-warning"></i>
-                <span class="d-none d-sm-inline">Об'єкт:</span>
-                <span class="fw-bold text-white">{{ active_warehouse.name|default:"Оберіть склад" }}</span>
+        {% if warehouses|length > 1 %}
+        <div class="dropdown">
+            <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 dropdown-toggle text-white" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-geo-alt-fill text-warning me-1"></i>
+                <span class="fw-bold">{{ active_warehouse.name }}</span>
             </button>
-        </form>
+            <ul class="dropdown-menu dropdown-menu-end">
+                {% for wh in warehouses %}
+                <li>
+                    <a class="dropdown-item py-2 {% if wh.pk == active_warehouse.pk %}active{% endif %}" href="{% url 'switch_active_warehouse' wh.pk %}">{{ wh.name }}</a>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% elif active_warehouse %}
+        <span class="badge rounded-pill border border-secondary px-3 py-2">
+            <i class="bi bi-geo-alt-fill text-warning me-1"></i>{{ active_warehouse.name }}
+        </span>
+        {% endif %}
         {% else %}
         <a href="{% url 'manager_dashboard' %}" class="btn btn-primary shadow-sm">
             <i class="bi bi-speedometer2 me-2"></i> Детальний дашборд
@@ -252,46 +230,6 @@
     </div>
 
     {% if role == 'foreman' %}
-    <!-- ==================== SIDEBAR (OFFCANVAS) ==================== -->
-    <div class="offcanvas offcanvas-start offcanvas-dark" tabindex="-1" id="foremanSidebar">
-        <div class="offcanvas-header border-bottom border-secondary">
-            <h5 class="offcanvas-title fw-bold"><i class="bi bi-tools me-2 text-warning"></i>Меню Прораба</h5>
-            <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas"></button>
-        </div>
-        <div class="offcanvas-body p-0 pt-3">
-            <div class="list-group list-group-flush bg-transparent">
-                <a href="{% url 'index' %}" class="sidebar-link active">
-                    <i class="bi bi-speedometer2 text-primary"></i> Головна
-                </a>
-                <a href="{% url 'foreman_storage' %}" class="sidebar-link">
-                    <i class="bi bi-boxes text-info"></i> Мій Склад
-                </a>
-                <div class="my-2 border-top border-secondary mx-3"></div>
-                <a href="{% url 'create_order' %}" class="sidebar-link">
-                    <i class="bi bi-cart-plus text-warning"></i> Створити заявку
-                </a>
-                <a href="{% url 'add_transaction' %}" class="sidebar-link">
-                    <i class="bi bi-box-arrow-right text-danger"></i> Списати матеріал
-                </a>
-                <a href="{% url 'add_transaction' %}?type=IN" class="sidebar-link">
-                    <i class="bi bi-box-arrow-in-down text-success"></i> Прийняти поставку
-                </a>
-                <div class="my-2 border-top border-secondary mx-3"></div>
-                <a href="{% url 'writeoff_history' %}" class="sidebar-link">
-                    <i class="bi bi-clock-history"></i> Історія списань
-                </a>
-                <a href="{% url 'delivery_history' %}" class="sidebar-link">
-                    <i class="bi bi-truck"></i> Історія надходжень
-                </a>
-                <div class="mt-auto p-3">
-                    <a href="{% url 'profile' %}" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center">
-                        <i class="bi bi-person-circle me-2"></i> Профіль
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- ==================== МОДАЛЬНЕ ВІКНО QR СКАНЕРА ==================== -->
     <div class="modal fade" id="qrScannerModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -302,7 +240,7 @@
                 </div>
                 <div class="modal-body text-center p-0">
                     <div id="reader" style="width: 100%;"></div>
-                    <p class="text-muted mt-3 small px-3">Наведіть камеру на QR-код матеріалу або накладної</p>
+                    <p class="text-muted mt-3 small px-3">Наведіть камеру на QR-етикетку матеріалу, щоб списати його</p>
                 </div>
                 <div class="modal-footer border-secondary justify-content-center">
                     <button type="button" class="btn btn-secondary w-100" data-bs-dismiss="modal">Скасувати</button>
@@ -319,8 +257,8 @@
         <!-- 1-й ряд (основні) -->
         <div class="col-6 col-md-3">
             <a href="{% url 'create_order' %}" class="action-btn bg-gradient-order hover-scale">
-                <i class="bi bi-cart-plus-fill text-body"></i>
-                <span class="text-body">Замовити</span>
+                <i class="bi bi-cart-plus-fill text-dark"></i>
+                <span class="text-dark">Замовити</span>
             </a>
         </div>
         <div class="col-6 col-md-3">
@@ -332,16 +270,16 @@
         
         <!-- 2-й ряд (прийом і склад) -->
         <div class="col-6 col-md-3">
-            <a href="{% url 'add_transaction' %}?type=IN" class="action-btn bg-gradient-income hover-scale">
+            <a href="{% url 'foreman_receive' %}" class="action-btn bg-gradient-income hover-scale">
                 <i class="bi bi-box-arrow-in-down"></i>
-                <span>Прийняти</span>
+                <span>Прийняти{% if incoming_count %} ({{ incoming_count }}){% endif %}</span>
             </a>
         </div>
         <!-- Кнопка QR Сканера -->
         <div class="col-6 col-md-3">
              <button type="button" class="action-btn bg-gradient-qr hover-scale w-100" data-bs-toggle="modal" data-bs-target="#qrScannerModal" id="startScanBtn">
-                <i class="bi bi-qr-code-scan text-body"></i>
-                <span class="text-body">Скан QR</span>
+                <i class="bi bi-qr-code-scan text-dark"></i>
+                <span class="text-dark">Скан QR</span>
             </button>
         </div>
     </div>
@@ -367,7 +305,7 @@
                         
                         <div class="d-flex gap-4 mt-4 pt-3 border-top border-secondary">
                             <div>
-                                <div class="fs-4 fw-bold text-white">{{ orders.count|default:"0" }}</div>
+                                <div class="fs-4 fw-bold text-white">{{ active_orders_count|default:"0" }}</div>
                                 <div class="small text-muted">Активних заявок</div>
                             </div>
                             <div>
@@ -396,8 +334,8 @@
                             <span class="small text-muted">{{ order.created_at|date:"d.m" }}</span>
                         </div>
                         <span class="badge 
-                            {% if order.status == 'new' %}bg-warning text-body
-                            {% elif order.status == 'approved' %}bg-info text-body
+                            {% if order.status == 'new' %}bg-warning text-dark
+                            {% elif order.status == 'approved' %}bg-info text-dark
                             {% elif order.status == 'purchasing' %}bg-primary
                             {% elif order.status == 'transit' %}bg-secondary
                             {% elif order.status == 'completed' %}bg-success
@@ -419,11 +357,11 @@
                                 {% if order.items.count > 1 %}
                                     + ще {{ order.items.count|add:"-1" }} позицій
                                 {% else %}
-                                    {{ order.items.first.quantity|default:"-" }} {{ order.items.first.material.unit }}
+                                    {{ order.items.first.quantity|qty }} {{ order.items.first.material.unit }}
                                 {% endif %}
                             </small>
                         </div>
-                        {% if order.priority == 'high' %}
+                        {% if order.priority == 'high' or order.priority == 'critical' %}
                             <span class="text-danger small fw-bold bg-danger bg-opacity-10 px-2 py-1 rounded">
                                 <i class="bi bi-fire me-1"></i>Терміново
                             </span>
@@ -613,24 +551,15 @@
                 html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
                 
                 html5QrcodeScanner.render((decodedText, decodedResult) => {
-                    console.log(`Scan result: ${decodedText}`);
-                    
                     // Зупиняємо сканер
-                    html5QrcodeScanner.clear().then(() => {
-                        // Логіка обробки:
-                        // 1. Якщо це URL нашого сайту -> переходимо
-                        if (decodedText.includes(window.location.origin)) {
-                            window.location.href = decodedText;
-                        } 
-                        // 2. Інакше вважаємо, що це артикул/код матеріалу -> переходимо на прийом (IN)
-                        else {
-                            // Формуємо URL для створення транзакції IN з передзаповненим матеріалом (потрібна підтримка в add_transaction)
-                            // Для прикладу: передаємо сканований текст як search query
-                            const url = `{% url 'add_transaction' %}?type=IN&search=${encodeURIComponent(decodedText)}`;
-                            window.location.href = url;
-                        }
+                    html5QrcodeScanner.clear().finally(() => {
+                        // Етикетка Будскладу має вигляд "MAT:42", інакше це артикул
+                        const match = decodedText.trim().match(/^MAT:(\d+)$/i);
+                        const query = match
+                            ? `material=${match[1]}`
+                            : `article=${encodeURIComponent(decodedText.trim())}`;
+                        window.location.href = `{% url 'add_transaction' %}?type=OUT&${query}`;
                     });
-                    
                     // Закриваємо модалку
                     const modal = bootstrap.Modal.getInstance(modalEl);
                     modal.hide();

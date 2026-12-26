@@ -2,6 +2,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.urls import reverse
 from decimal import Decimal, ROUND_HALF_UP
 
 from ..models import Order, OrderComment, Transaction, Warehouse
@@ -35,7 +36,8 @@ def foreman_order_detail(request, pk):
             OrderComment.objects.create(
                 order=order, author=request.user, text=comment_text
             )
-            return redirect("foreman_order_detail", pk=pk)
+            # Повертаємо до щойно написаного, а не на початок сторінки
+            return redirect(reverse("foreman_order_detail", args=[pk]) + "#chat-end")
 
     comments = order.comments.select_related("author").all()
 
@@ -128,6 +130,47 @@ def foreman_storage_view(request):
             "total_items": total_items,
             "total_value": total_value,
         },
+    )
+
+
+# ==============================================================================
+# ПРИЙОМ ПОСТАВОК
+# ==============================================================================
+
+
+def incoming_orders(user):
+    """Заявки на складах користувача, які вже можна приймати."""
+    return Order.objects.filter(
+        warehouse__in=get_user_warehouses(user), status__in=["transit", "purchasing"]
+    )
+
+
+@login_required
+def foreman_receive(request):
+    """
+    Поставки, які чекають на прийом. Спершу ті, що в дорозі. Заявки в закупівлі
+    теж показуємо: машина могла приїхати раніше, ніж відправку позначили.
+    """
+    orders = list(
+        incoming_orders(request.user)
+        .select_related("warehouse")
+        .prefetch_related("items__material")
+        .order_by("expected_date", "id")
+    )
+    groups = [
+        {
+            "title": "У дорозі",
+            "orders": [o for o in orders if o.status == "transit"],
+        },
+        {
+            "title": "Замовлено, відправку ще не позначили",
+            "orders": [o for o in orders if o.status == "purchasing"],
+        },
+    ]
+    return render(
+        request,
+        "warehouse/foreman_receive.html",
+        {"groups": groups, "has_orders": bool(orders)},
     )
 
 

@@ -16,9 +16,13 @@ class InsufficientStockError(Exception):
         self.material = material
         self.requested_qty = requested_qty
         self.available_qty = available_qty
+
+        def fmt(value):
+            return f"{value.normalize():f}".replace(".", ",")
+
         self.message = (
-            f"Insufficient stock: requested {requested_qty:.3f}, available {available_qty:.3f} "
-            f"for material '{material.name}' on warehouse '{warehouse.name}'"
+            f"Недостатньо на складі «{warehouse.name}»: {material.name}. "
+            f"Потрібно {fmt(requested_qty)}, є {fmt(available_qty)} {material.unit}."
         )
         super().__init__(self.message)
 
