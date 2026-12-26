@@ -8,7 +8,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.http import JsonResponse
 from django.db import connection
-from warehouse.views.auth import RateLimitedLoginView
+from warehouse.views.auth import admin_login_view, login_view
 from warehouse.views.media import protected_media
 
 
@@ -31,12 +31,13 @@ urlpatterns = [
         protected_media,
         name="protected_media",
     ),
-    # Адмінка Django
+    # Адмінка Django. Вхід у неї має те саме обмеження спроб, що й звичайний
+    path("admin/login/", admin_login_view),
     path("admin/", admin.site.urls),
     # Маршрути вашого додатку (warehouse)
     path("", include("warehouse.urls")),
     # Login з rate limiting (переопрацьовує вбудований accounts/login/)
-    path("accounts/login/", RateLimitedLoginView.as_view(), name="login"),
+    path("accounts/login/", login_view, name="login"),
     # Стандартні маршрути аутентифікації (logout, password_change тощо)
     # Django шукатиме шаблони в registration/login.html, але ми їх перевизначили в warehouse/templates/registration
     path("accounts/", include("django.contrib.auth.urls")),

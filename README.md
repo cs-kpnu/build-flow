@@ -297,7 +297,8 @@ warehouse/                     # Основний застосунок
 ├── management/commands/
 │   ├── seed_data.py           # Генерація демо-даних
 │   ├── init_rbac.py           # Ініціалізація ролей та прав доступу
-│   └── cleanup_transactions.py# Архівування / очищення старих транзакцій
+│   ├── cleanup_transactions.py# Очищення кошика транзакцій
+│   └── backup.py              # Резервні копії
 └── templates/                 # 44 HTML-шаблони (Bootstrap 5)
 ```
 
@@ -403,22 +404,19 @@ python manage.py seed_data
 python manage.py init_rbac
 ```
 
-### `cleanup_transactions`
-Архівує або видаляє старі транзакції.
+### `backup`
+Копія бази даних і, з `--with-media`, завантажених фото. Див. [Резервні копії](#резервні-копії).
 ```bash
-# Перегляд без змін
-python manage.py cleanup_transactions --days=365 --dry-run
-
-# М'яке видалення (is_deleted=True)
-python manage.py cleanup_transactions --days=365 --soft-delete
-
-# Фізичне видалення (вимагає підтвердження)
-python manage.py cleanup_transactions --days=730 --hard-delete --confirm
-
-# Фільтрація по типу та складу
-python manage.py cleanup_transactions --days=365 --type=LOSS --warehouse=3
+python manage.py backup
 ```
-Транзакції, прив'язані до активних заявок (new/approved/purchasing/transit), не видаляються.
+
+### `cleanup_transactions`
+Назавжди видаляє з кошика транзакції, які пролежали там довше за вказаний час. Без `--confirm` лише показує кількість.
+```bash
+python manage.py cleanup_transactions --days=365
+python manage.py cleanup_transactions --days=365 --confirm
+```
+Живих транзакцій команда не чіпає: залишок рахується як сума всіх рухів, тож видаляти старі не можна.
 
 ---
 
@@ -481,6 +479,9 @@ DB_PASSWORD=<strong-password>
 
 # Фото віддає nginx після перевірки доступу (див. location /protected-media/ нижче)
 DJANGO_MEDIA_X_ACCEL_REDIRECT=True
+
+# Застосунок стоїть за nginx. Без цього HTTPS-перенаправлення зациклиться
+DJANGO_BEHIND_PROXY=True
 
 # HTTPS та HSTS
 DJANGO_SECURE_SSL_REDIRECT=True
@@ -547,6 +548,32 @@ server {
     }
 }
 ```
+
+### Резервні копії
+
+Команда `backup` складає копії в `BACKUP_DIR` (типово `backups/` у проєкті) і лишає 14 останніх. Потрібен клієнт PostgreSQL (`postgresql-client`), не старіший за сервер. У Docker-образі він уже є.
+
+Щоб копії робилися самі, додайте їх у розклад. Приклад для `crontab -e`: база щоночі о 2:00, фото щонеділі о 3:00.
+
+```cron
+0 2 * * * cd /path/to/project && venv/bin/python manage.py backup
+0 3 * * 0 cd /path/to/project && venv/bin/python manage.py backup --with-media
+```
+
+**Що є в копії:** усі дані з бази, а з `--with-media` ще й фото.
+**Чого немає:** файлу `.env` з паролями й самого коду. `.env` збережіть окремо в надійному місці.
+
+Копія на тому самому диску не врятує, якщо зламається диск. Регулярно переносьте файли на інший комп'ютер або в хмару. У копії є всі дані фірми, тож не викладайте її у відкритий доступ.
+
+Відновлення в порожню базу:
+
+```bash
+createdb -h localhost -U postgres warehouse_restored
+pg_restore -h localhost -U postgres --no-owner --dbname=warehouse_restored backups/db_2026-12-27_020000.dump
+tar -xzf backups/media_2026-12-27_030000.tar.gz   # фото, папка media/
+```
+
+Далі вкажіть `DB_NAME=warehouse_restored` у `.env` і запустіть застосунок. Так стара база лишається недоторканою, доки ви не перевірите нову. Спробуйте відновлення один раз заздалегідь.
 
 ### Перевірка після деплою
 

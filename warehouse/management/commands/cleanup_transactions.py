@@ -1,135 +1,62 @@
 """
-Команда очищення/архівування старих транзакцій.
+Остаточно видаляє з кошика транзакції, які пролежали там довше за N днів.
 
-Використання:
-    python manage.py cleanup_transactions --days=365 --dry-run
-    python manage.py cleanup_transactions --days=365 --soft-delete
-    python manage.py cleanup_transactions --days=365 --hard-delete --confirm
+    python manage.py cleanup_transactions --days=365            # лише показати
+    python manage.py cleanup_transactions --days=365 --confirm  # видалити
 
-Режими:
-  --soft-delete  (default) — позначає транзакції як видалені (is_deleted=True).
-  --hard-delete            — фізично видаляє з бази. Вимагає --confirm.
-  --dry-run                — лише показує кількість записів, нічого не змінює.
-
-Фільтри:
-  --days N     — транзакції старіші за N днів (default: 365).
-  --type TYPE  — тільки конкретний тип (IN / OUT / LOSS).
-  --warehouse  — тільки для конкретного складу (pk).
+Живих транзакцій команда не чіпає, хоч би якими старими вони були: залишок на
+складі — це сума всіх рухів, і без старих приходів він став би неправильним.
 """
 
 import logging
+from datetime import timedelta
+
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
-from datetime import timedelta
+
 from warehouse.models import Transaction
 
 logger = logging.getLogger("warehouse")
 
 
 class Command(BaseCommand):
-    help = "Архівує (soft-delete) або видаляє старі транзакції."
+    help = "Очищає кошик транзакцій. Залишки на складах не змінюються."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--days",
             type=int,
             default=365,
-            help="Мінімальний вік транзакцій у днях (default: 365).",
+            help="Скільки днів транзакція має пролежати в кошику (типово 365).",
         )
         parser.add_argument(
-            "--type",
-            dest="tx_type",
-            choices=["IN", "OUT", "LOSS"],
-            default=None,
-            help="Фільтр по типу транзакції (необов'язково).",
-        )
-        parser.add_argument(
-            "--warehouse",
-            type=int,
-            default=None,
-            help="Фільтр по ID складу (необов'язково).",
-        )
-        parser.add_argument(
-            "--dry-run",
+            "--confirm",
             action="store_true",
-            help="Не вносити зміни — тільки показати кількість записів.",
-        )
-        parser.add_argument(
-            "--soft-delete",
-            action="store_true",
-            default=True,
-            help="М'яке видалення (is_deleted=True). Це поведінка за замовчуванням.",
-        )
-        parser.add_argument(
-            "--hard-delete",
-            action="store_true",
-            help="Фізичне видалення з бази. Вимагає --confirm.",
-        )
-        parser.add_argument(
-            "--confirm", action="store_true", help="Підтвердження для --hard-delete."
+            help="Справді видалити. Без цього команда лише показує кількість.",
         )
 
     def handle(self, *args, **options):
-        days = options["days"]
-        tx_type = options["tx_type"]
-        warehouse_pk = options["warehouse"]
-        dry_run = options["dry_run"]
-        hard_delete = options["hard_delete"]
+        if options["days"] < 1:
+            raise CommandError("--days має бути не менше 1.")
+        cutoff = timezone.now() - timedelta(days=options["days"])
+        old = Transaction.all_objects.filter(is_deleted=True, deleted_at__lt=cutoff)
 
-        if hard_delete and not options["confirm"]:
-            raise CommandError(
-                "Для фізичного видалення потрібне підтвердження: додайте --confirm"
-            )
-
-        cutoff_date = timezone.now() - timedelta(days=days)
-
-        # Будуємо QuerySet зі звичайного менеджера (не soft-deleted)
-        qs = Transaction.objects.filter(date__lt=cutoff_date.date())
-
-        if tx_type:
-            qs = qs.filter(transaction_type=tx_type)
-        if warehouse_pk:
-            qs = qs.filter(warehouse_id=warehouse_pk)
-
-        # Виключаємо транзакції, що пов'язані з незавершеними заявками
-        qs = qs.exclude(
-            order__isnull=False,
-            order__status__in=["new", "approved", "purchasing", "transit"],
+        # Переміщення видаляємо лише цілком: друга половина може ще бути живою
+        # або потрапити в кошик пізніше
+        fresh_groups = (
+            Transaction.all_objects.filter(transfer_group_id__isnull=False)
+            .exclude(pk__in=old.values("pk"))
+            .values("transfer_group_id")
         )
+        old = old.exclude(transfer_group_id__in=fresh_groups)
 
-        count = qs.count()
-
-        if dry_run:
+        count = old.count()
+        if not options["confirm"]:
             self.stdout.write(
-                self.style.WARNING(
-                    f"[DRY RUN] Знайдено {count} транзакцій старіших за {days} днів. "
-                    f"Дата зрізу: {cutoff_date.date()}. Без змін."
-                )
+                f"У кошику {count} транзакцій, видалених до {cutoff:%d.%m.%Y}. "
+                "Щоб видалити їх назавжди, додайте --confirm."
             )
             return
-
-        if count == 0:
-            self.stdout.write(
-                self.style.SUCCESS("Транзакцій для очищення не знайдено.")
-            )
-            return
-
-        if hard_delete:
-            deleted, _ = qs.delete()
-            msg = f"Фізично видалено {deleted} транзакцій старіших за {days} днів."
-            self.stdout.write(self.style.SUCCESS(msg))
-            logger.info(
-                "cleanup_transactions hard-delete: %d rows, cutoff=%s",
-                deleted,
-                cutoff_date.date(),
-            )
-        else:
-            # Soft-delete через bulk update
-            updated = qs.update(is_deleted=True, deleted_at=timezone.now())
-            msg = f"Soft-deleted {updated} транзакцій старіших за {days} днів."
-            self.stdout.write(self.style.SUCCESS(msg))
-            logger.info(
-                "cleanup_transactions soft-delete: %d rows, cutoff=%s",
-                updated,
-                cutoff_date.date(),
-            )
+        old.delete()
+        logger.info("cleanup_transactions: %d rows purged from trash", count)
+        self.stdout.write(self.style.SUCCESS(f"Видалено назавжди: {count}."))

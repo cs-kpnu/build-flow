@@ -305,7 +305,16 @@ ADMINS = [
 ]
 
 
+# --- РЕЗЕРВНІ КОПІЇ ---
+
+# Куди команда backup складає копії. Краще інший диск, ніж той, де база
+BACKUP_DIR = os.getenv("BACKUP_DIR", "") or BASE_DIR / "backups"
+
+
 # --- SECURITY HARDENING (PROD SPECIFIC) ---
+
+# True, коли застосунок стоїть за nginx: тоді віримо його X-Forwarded-* заголовкам
+BEHIND_PROXY = parse_bool(os.getenv("DJANGO_BEHIND_PROXY", "False"))
 
 if DJANGO_ENV == "production":
     # HTTPS / SSL налаштування
@@ -316,7 +325,7 @@ if DJANGO_ENV == "production":
     CSRF_COOKIE_SECURE = True
 
     # Proxy configuration (e.g. Nginx, Heroku, AWS ELB)
-    if parse_bool(os.getenv("DJANGO_BEHIND_PROXY", "False")):
+    if BEHIND_PROXY:
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
     # HSTS налаштування

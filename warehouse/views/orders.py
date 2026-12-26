@@ -742,6 +742,9 @@ def restore_transaction(request, pk):
             f"лише {e.available_qty} {e.material.unit}.",
         )
         return redirect("trash")
+    except inventory.BrokenTransferError as e:
+        messages.error(request, f"Транзакцію #{txn.id} не можна відновити. {e}")
+        return redirect("trash")
     ids = ", ".join(f"#{t.id}" for t in restored)
     log_audit(
         request, "UPDATE", txn, new_val=f"Transaction(s) {ids} restored from trash"
@@ -758,10 +761,8 @@ def delete_transaction_permanent(request, pk):
         messages.error(request, "Транзакцію не знайдено в кошику.")
         return redirect("trash")
     if request.method == "POST":
-        txn_id = txn.id
-        log_audit(
-            request, "DELETE", txn, old_val=f"Transaction #{txn.id} permanently deleted"
-        )
-        txn.hard_delete()
-        messages.success(request, f"Транзакцію #{txn_id} остаточно видалено.")
+        purged = inventory.purge_transaction(txn)
+        ids = ", ".join(f"#{pk}" for pk in purged)
+        log_audit(request, "DELETE", old_val=f"Transactions {ids} permanently deleted")
+        messages.success(request, f"Остаточно видалено: {ids}.")
     return redirect("trash")

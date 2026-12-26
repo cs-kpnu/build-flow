@@ -321,6 +321,9 @@ def process_order_receipt(
 
     # Блокуємо рядок заявки щоб уникнути дублювання при паралельних запитах
     order = _lock_order_for_receipt(order, expected_received)
+    if order.source_warehouse:
+        # Прийом списує товар з іншого складу, тож блокуємо матеріали, як і списання
+        _lock_materials(order.items.values("material"))
 
     transfer_group_id = None
     if order.source_warehouse:
@@ -328,6 +331,9 @@ def process_order_receipt(
 
     # === ФАЗА 1: Валідація всіх позицій ===
     validated_items = []
+
+    # Скільки кожного матеріалу забираємо з джерела: він може стояти в заявці двічі
+    needed = {}
 
     # select_related щоб уникнути N lazy-load запитів до material у циклі
     order_items = list(order.items.select_related("material"))
@@ -349,7 +355,10 @@ def process_order_receipt(
 
         # Якщо це переміщення, перевіряємо залишки на джерелі
         if order.source_warehouse:
-            assert_stock_available(order.source_warehouse, item.material, qty_dec)
+            needed[item.material_id] = needed.get(item.material_id, 0) + qty_dec
+            assert_stock_available(
+                order.source_warehouse, item.material, needed[item.material_id]
+            )
 
         # Визначаємо ціну
         price_dec = Decimal("0.00")
@@ -528,11 +537,53 @@ def low_stock_materials():
 # ==============================================================================
 
 
-def _related_transactions(txn, manager):
-    """Транзакція разом з парною половиною переміщення (якщо це переміщення)."""
+class BrokenTransferError(ValueError):
+    """Від переміщення лишилася тільки частина, повернути його не можна."""
+
+
+def _lock_materials(ids):
+    """Блокує матеріали в сталому порядку, щоб паралельні операції не заклинили."""
+    list(Material.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+
+
+def _refresh_avg_prices(txns):
+    """Видалений чи повернений прихід змінює середню ціну закупівлі."""
+    materials = {
+        t.material_id: t.material
+        for t in txns
+        if t.transaction_type == "IN" and not t.transfer_group_id and t.price > 0
+    }
+    for pk in sorted(materials):
+        materials[pk].update_material_avg_price()
+
+
+def _check_transfer_is_whole(txns):
+    """
+    Скільки прибуло на один склад, стільки має піти з іншого. Якщо другу половину
+    вже видалено назавжди, повернення створило б або знищило товар.
+    """
+    balance = {}
+    for t in txns:
+        if t.transfer_group_id:
+            effect = t.quantity if t.transaction_type == "IN" else -t.quantity
+            balance[t.material_id] = balance.get(t.material_id, 0) + effect
+    if any(balance.values()):
+        raise BrokenTransferError(
+            "Другу половину цього переміщення вже видалено назавжди."
+        )
+
+
+def _lock_related(txn, manager):
+    """
+    Транзакція разом з парною половиною переміщення. Матеріали блокуємо і лише тоді
+    читаємо: паралельний запит міг уже щось видалити чи повернути.
+    """
     if txn.transfer_group_id:
-        return list(manager.filter(transfer_group_id=txn.transfer_group_id))
-    return [txn]
+        related = manager.filter(transfer_group_id=txn.transfer_group_id)
+    else:
+        related = manager.filter(pk=txn.pk)
+    _lock_materials(related.values("material"))
+    return list(related.select_related("material", "warehouse").order_by("pk"))
 
 
 def _check_balance_after(changes):
@@ -562,11 +613,11 @@ def soft_delete_transaction(txn):
     а прихід, який уже витрачено, видалити не можна: залишок став би від'ємним.
     Повертає список перенесених транзакцій.
     """
-    Material.objects.select_for_update().get(pk=txn.material_id)
-    txns = _related_transactions(txn, Transaction.objects)
+    txns = _lock_related(txn, Transaction.objects)
     _check_balance_after(_balance_delta(txns, -1))
     for t in txns:
         t.delete()
+    _refresh_avg_prices(txns)
     return txns
 
 
@@ -576,11 +627,25 @@ def restore_transaction(txn):
     Повертає транзакцію з кошика (переміщення — цілком). Списання не повертається,
     якщо на складі вже немає стільки товару.
     """
-    Material.objects.select_for_update().get(pk=txn.material_id)
-    txns = [
-        t for t in _related_transactions(txn, Transaction.all_objects) if t.is_deleted
-    ]
+    related = _lock_related(txn, Transaction.all_objects)
+    _check_transfer_is_whole(related)
+    txns = [t for t in related if t.is_deleted]
     _check_balance_after(_balance_delta(txns, +1))
     for t in txns:
         t.restore()
+    _refresh_avg_prices(txns)
     return txns
+
+
+@transaction.atomic
+def purge_transaction(txn):
+    """
+    Видаляє транзакцію з кошика назавжди. Переміщення видаляється цілком, інакше
+    з другої половини можна було б відновити товар, якого немає.
+    Повертає номери видалених транзакцій.
+    """
+    txns = [t for t in _lock_related(txn, Transaction.all_objects) if t.is_deleted]
+    ids = [t.pk for t in txns]
+    for t in txns:
+        t.hard_delete()
+    return ids

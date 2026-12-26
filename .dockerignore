@@ -12,6 +12,7 @@ logs/
 media/
 staticfiles/
 proofs/
+backups/
 .idea/
 .vscode/
 *.log
