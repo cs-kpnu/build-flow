@@ -5,7 +5,7 @@ from django.utils import timezone
 from datetime import timedelta
 from ..models import Transaction, Order, StageLimit, Material
 # Імпортуємо правильні функції з utils
-from .utils import get_user_warehouses, get_warehouse_balance, restrict_warehouses_qs
+from .utils import get_user_warehouses, get_multi_warehouse_balance, restrict_warehouses_qs, get_stage_fact_map, work_writeoffs_qs
 
 @login_required
 def project_dashboard(request):
@@ -20,29 +20,29 @@ def project_dashboard(request):
     )
     
     # 1. Гроші (Витрати)
-    # Виключаємо трансфери, якщо вони не мають бути у витратах (зазвичай OUT без group_id + LOSS)
-    # Але тут для спрощення беремо загальні OUT/LOSS
     # Не-staff бачить лише дані своїх складів
     user_txs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    # Переміщення між складами не є витратами, тому їх не рахуємо (як у звіті порівняння об'єктів)
+    spent_txs = work_writeoffs_qs(user_txs)
 
-    total_spent = user_txs.filter(transaction_type__in=['OUT', 'LOSS']).aggregate(
+    total_spent = spent_txs.aggregate(
         s=Sum(spent_expr)
     )['s'] or 0
     
     # 2. Витрати за місяць
     start_month = timezone.localdate().replace(day=1)
-    spent_this_month = user_txs.filter(
-        transaction_type__in=['OUT', 'LOSS'], 
+    spent_this_month = spent_txs.filter(
         date__gte=start_month
     ).aggregate(s=Sum(spent_expr))['s'] or 0
     
     # 3. Критичні залишки
     critical_items = []
-    warehouses = get_user_warehouses(request.user)
-    
+    warehouses = list(get_user_warehouses(request.user))
+    # Залишки всіх складів двома запитами замість окремих запитів на кожен склад
+    balances = get_multi_warehouse_balance(warehouses)
+
     for wh in warehouses:
-        # get_warehouse_balance тепер повертає словник {MaterialObj: quantity}
-        balance = get_warehouse_balance(wh)
+        balance = balances.get(wh.id, {})
         
         for material, qty in balance.items():
             # 🔥 ВИПРАВЛЕНО: material - це об'єкт моделі, використовуємо getattr замість .get()
@@ -61,16 +61,13 @@ def project_dashboard(request):
     # 4. Бетонування (KPI) - Приклад
     concrete_stages = []
     # Беремо ліміти для етапів
-    limits = restrict_warehouses_qs(
+    limits = list(restrict_warehouses_qs(
         StageLimit.objects.select_related('stage', 'material'), request.user, 'stage__warehouse'
-    ).order_by('stage__id')[:6]
-    
+    ).order_by('stage__id')[:6])
+    fact_map = get_stage_fact_map(limits)
+
     for l in limits:
-        fact = Transaction.objects.filter(
-            stage=l.stage, 
-            material=l.material, 
-            transaction_type='OUT'
-        ).aggregate(s=Sum('quantity'))['s'] or 0
+        fact = fact_map.get((l.stage_id, l.material_id), 0)
         
         percent = (fact / l.planned_quantity * 100) if l.planned_quantity > 0 else 0
         

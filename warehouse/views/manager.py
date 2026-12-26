@@ -536,8 +536,15 @@ def split_order(request, pk):
     # Для кожного item готуємо: постачальники з ціною та без
     all_supplier_ids = set(suppliers_map.keys())
     items_with_suppliers = []
+    # Ціни постачальників для всіх позицій одним запитом
+    prices_by_material = {}
+    for sp in SupplierPrice.objects.filter(
+        material_id__in={item.material_id for item in items}
+    ).select_related('supplier').order_by('price'):
+        prices_by_material.setdefault(sp.material_id, []).append(sp)
+
     for item in items:
-        prices = SupplierPrice.objects.filter(material=item.material).select_related('supplier').order_by('price')
+        prices = prices_by_material.get(item.material_id, [])
         priced_ids = {sp.supplier_id for sp in prices}
         other_suppliers = [s for sid, s in suppliers_map.items() if sid not in priced_ids]
         items_with_suppliers.append({

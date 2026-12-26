@@ -8,7 +8,7 @@
 [![Django](https://img.shields.io/badge/Django-5.0-092E20?style=flat-square&logo=django&logoColor=white)](https://djangoproject.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://postgresql.org)
 [![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?style=flat-square&logo=bootstrap&logoColor=white)](https://getbootstrap.com)
-[![Tests](https://img.shields.io/badge/Tests-302%20passed-brightgreen?style=flat-square)](#-тестування)
+[![Tests](https://github.com/cs-kpnu/build-flow/actions/workflows/tests.yml/badge.svg)](https://github.com/cs-kpnu/build-flow/actions/workflows/tests.yml)
 ![License](https://img.shields.io/badge/License-Proprietary-red?style=flat-square)
 
 Повний цикл від заявки на матеріали до їх списання на об'єкті —\
@@ -99,12 +99,12 @@ Budsklad ERP автоматизує матеріальний облік на б�
 | Cache | Redis / LocMem (dev) | Кешування lookups, rate limiting |
 | Frontend | Bootstrap 5, Vanilla JS | UI, адаптивна верстка |
 | Charts | Chart.js | Аналітичні дашборди |
-| QR | qrcode + html5-qrcode | Сканування та генерація QR кодів |
+| QR | qrcodejs + html5-qrcode | Генерація та сканування QR кодів (у браузері) |
 | Static Files | WhiteNoise | Роздача статики без nginx |
 | WSGI | Gunicorn | Production-сервер |
 | Images | Pillow | Обробка фото-вкладень |
 | Excel | openpyxl | Генерація звітів та імпорт |
-| Notifications | smtplib + Telegram Bot API | Email та Telegram сповіщення |
+| Notifications | Django mail + Telegram Bot API | Email та Telegram сповіщення у фоні після коміту транзакції |
 | Config | python-dotenv | Управління оточенням |
 
 ---
@@ -202,7 +202,7 @@ DB_PORT=5432
 
 # ── Кеш ──────────────────────────────────────────────────
 # Dev: LocMemCache (за замовчуванням, нічого не потрібно)
-# Prod: Redis
+# Prod: Redis (потрібен пакет: pip install redis)
 # CACHE_BACKEND=django.core.cache.backends.redis.RedisCache
 # CACHE_LOCATION=redis://127.0.0.1:6379/1
 
@@ -453,7 +453,7 @@ DB_PASSWORD=<strong-password>
 DJANGO_SECURE_SSL_REDIRECT=True
 DJANGO_SECURE_HSTS_SECONDS=31536000
 
-# Redis кеш
+# Redis кеш (потрібен пакет: pip install redis)
 CACHE_BACKEND=django.core.cache.backends.redis.RedisCache
 CACHE_LOCATION=redis://127.0.0.1:6379/1
 
@@ -528,13 +528,13 @@ curl https://yourdomain.com/health/
 python manage.py test warehouse --noinput
 
 # Конкретний модуль
-python manage.py test warehouse.tests.test_inventory
+python manage.py test warehouse.tests.test_services
 
 # З виводом деталей
 python manage.py test warehouse --verbosity=2
 ```
 
-**Покриття тестів:** 302 тести
+**Покриття тестів:** понад 340 тестів
 
 Тести автоматично запускаються в GitHub Actions на кожен push у `main` і на кожен pull request (`.github/workflows/tests.yml`), на PostgreSQL 16.
 
