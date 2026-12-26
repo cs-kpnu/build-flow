@@ -52,6 +52,30 @@ def enforce_warehouse_access_or_404(user, warehouse):
     if not allowed.filter(pk=warehouse.pk).exists():
         raise Http404("Склад не знайдено або доступ заборонено.")
 
+def report_warehouses(user):
+    """Склади для звітів: усі для менеджера й фінансиста, інакше лише свої."""
+    from ..roles import can_view_reports
+    if can_view_reports(user):
+        return Warehouse.objects.all()
+    return get_allowed_warehouses(user)
+
+
+def restrict_report_qs(qs, user, warehouse_field='warehouse'):
+    """Як restrict_warehouses_qs, але фінансист у звітах бачить усі склади."""
+    from ..roles import can_view_reports
+    if can_view_reports(user):
+        return qs
+    return restrict_warehouses_qs(qs, user, warehouse_field)
+
+
+def enforce_report_access_or_404(user, warehouse):
+    """Перевірка доступу до складу в звіті (фінансист бачить усі)."""
+    from ..roles import can_view_reports
+    if can_view_reports(user):
+        return
+    enforce_warehouse_access_or_404(user, warehouse)
+
+
 def get_user_warehouses(user):
     """
     Alias for get_allowed_warehouses to maintain backward compatibility if used elsewhere.

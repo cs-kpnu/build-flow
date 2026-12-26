@@ -4,7 +4,7 @@ from django.utils import timezone
 from decimal import Decimal
 from ..models import StageLimit
 from ..services.excel_utils import create_excel_response
-from .utils import restrict_warehouses_qs, get_stage_fact_map
+from .utils import restrict_report_qs, get_stage_fact_map
 
 @login_required
 def mechanisms_analytics(request):
@@ -19,7 +19,7 @@ def mechanisms_analytics(request):
         material__category__name__icontains='техніка'
     ).select_related('stage', 'material', 'stage__warehouse', 'material__category').order_by('stage__name')
     # Не-staff бачить лише етапи своїх складів
-    limits = restrict_warehouses_qs(limits, request.user, 'stage__warehouse')
+    limits = restrict_report_qs(limits, request.user, 'stage__warehouse')
 
     report_data = []
     total_plan = Decimal("0.000")
