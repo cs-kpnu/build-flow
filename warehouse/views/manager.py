@@ -1,44 +1,21 @@
-from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Sum, Count
+from django.db.models import Q, Count
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 
 # --- Models Import ---
 from ..models import (
-    Order, OrderItem, OrderComment, Material,
-    Warehouse, Transaction, Supplier, SupplierPrice
+    Order, OrderComment, Material,
+    Supplier, SupplierPrice
 )
 from .utils import (
     log_audit,
     get_allowed_warehouses, enforce_warehouse_access_or_404,
-    capture_order_snapshot, compute_order_diff,
 )
 from ..decorators import staff_required
 
 # --- Forms Import ---
-try:
-    from ..forms import OrderForm, OrderItemForm, OrderCommentForm, OrderFnItemFormSet
-except ImportError:
-    # Fallback definition if forms.py is missing or incomplete
-    from django import forms
-    from django.forms import inlineformset_factory
-
-    class OrderForm(forms.ModelForm):
-        class Meta:
-            model = Order
-            fields = ['warehouse', 'priority', 'expected_date', 'note', 'request_photo']
-    class OrderItemForm(forms.ModelForm):
-        class Meta:
-            model = OrderItem
-            fields = ['material', 'quantity']
-    class OrderCommentForm(forms.ModelForm):
-        class Meta:
-            model = OrderComment
-            fields = ['text']
-            widgets = {'text': forms.Textarea(attrs={'rows': 3, 'placeholder': 'Ваш коментар...'})}
-
-    OrderFnItemFormSet = inlineformset_factory(Order, OrderItem, form=OrderItemForm, extra=1)
+from ..forms import OrderCommentForm
 
 
 @staff_required
@@ -88,53 +65,6 @@ def dashboard(request):
     return render(request, 'warehouse/manager_dashboard.html', context)
 
 
-@staff_required
-def order_list(request):
-    """
-    Список заявок з розширеною фільтрацією та пошуком.
-    Фільтрує за дозволеними складами.
-    """
-    # Фільтруємо заявки за дозволеними складами
-    allowed_warehouses = get_allowed_warehouses(request.user)
-    orders = Order.objects.filter(warehouse__in=allowed_warehouses)\
-        .select_related('warehouse', 'created_by')\
-        .prefetch_related('items__material')\
-        .order_by('-created_at')
-
-    status = request.GET.get('status')
-    priority = request.GET.get('priority')
-    warehouse_id = request.GET.get('warehouse')
-    search_query = request.GET.get('q')
-
-    if status:
-        orders = orders.filter(status=status)
-    if priority:
-        orders = orders.filter(priority=priority)
-    if warehouse_id:
-        # Перевіряємо, що обраний склад є в дозволених
-        if allowed_warehouses.filter(pk=warehouse_id).exists():
-            orders = orders.filter(warehouse_id=warehouse_id)
-
-    if search_query:
-        orders = orders.filter(
-            Q(id__icontains=search_query) |
-            Q(note__icontains=search_query) |
-            Q(warehouse__name__icontains=search_query) |
-            Q(items__material__name__icontains=search_query)
-        ).distinct()
-
-    paginator = Paginator(orders, 20)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
-
-    context = {
-        'orders': page_obj,
-        'warehouses': allowed_warehouses,  # Тільки дозволені склади у фільтрі
-        'status_choices': Order.STATUS_CHOICES,
-        'current_status': status,
-        'page_title': 'Усі заявки'
-    }
-    return render(request, 'warehouse/order_list.html', context)
 
 
 @staff_required
@@ -176,90 +106,8 @@ def order_detail(request, pk):
     return render(request, 'warehouse/order_detail.html', context)
 
 
-@staff_required
-def order_create(request):
-    """
-    Створення нової заявки менеджером (Order + Items через FormSet).
-    Обмежує вибір складів до дозволених.
-    """
-    if request.method == 'POST':
-        form = OrderForm(request.POST, request.FILES)
-        formset = OrderFnItemFormSet(request.POST)
-
-        if form.is_valid() and formset.is_valid():
-            # Перевіряємо, що обраний склад є в дозволених
-            warehouse = form.cleaned_data.get('warehouse')
-            if warehouse:
-                enforce_warehouse_access_or_404(request.user, warehouse)
-
-            with transaction.atomic():
-                order = form.save(commit=False)
-                order.created_by = request.user
-                order.status = 'new'
-                order.save()
-
-                # Зберігаємо позиції
-                formset.instance = order
-                formset.save()
-
-                log_audit(request, 'CREATE', order, new_val=f"Order #{order.id} created by manager")
-                messages.success(request, f"Заявку #{order.id} створено успішно.")
-                return redirect('manager_order_detail', pk=order.id)
-    else:
-        form = OrderForm()
-        formset = OrderFnItemFormSet()
-
-    # Обмежуємо вибір складів
-    form.fields['warehouse'].queryset = get_allowed_warehouses(request.user)
-
-    context = {
-        'form': form,
-        'formset': formset,
-        'page_title': 'Створити заявку'
-    }
-    return render(request, 'warehouse/order_form.html', context)
 
 
-@staff_required
-def order_edit(request, pk):
-    """
-    Редагування заявки та її позицій (Items через FormSet).
-    """
-    order = get_object_or_404(Order.objects.select_related('warehouse'), pk=pk)
-
-    # Перевірка доступу до складу заявки
-    enforce_warehouse_access_or_404(request.user, order.warehouse)
-
-    if request.method == 'POST':
-        form = OrderForm(request.POST, request.FILES, instance=order)
-        formset = OrderFnItemFormSet(request.POST, instance=order)
-
-        if form.is_valid() and formset.is_valid():
-            with transaction.atomic():
-                old_snapshot = capture_order_snapshot(order)
-                form.save()
-                formset.save()
-                changed = compute_order_diff(old_snapshot, order)
-
-                log_audit(request, 'UPDATE', order,
-                          new_val="Відредаговано менеджером",
-                          changed_fields=changed or None)
-                messages.success(request, "Заявку оновлено.")
-                return redirect('manager_order_detail', pk=pk)
-    else:
-        form = OrderForm(instance=order)
-        formset = OrderFnItemFormSet(instance=order)
-
-    # Обмежуємо вибір складів
-    form.fields['warehouse'].queryset = get_allowed_warehouses(request.user)
-
-    context = {
-        'form': form,
-        'formset': formset,
-        'order': order,
-        'page_title': f'Редагування заявки #{order.id}'
-    }
-    return render(request, 'warehouse/order_form.html', context)
 
 
 @staff_required
@@ -375,75 +223,8 @@ def order_to_purchasing(request, pk):
     })
 
 
-@staff_required
-def material_list(request):
-    """
-    Довідник матеріалів.
-    """
-    materials = Material.objects.all().order_by('name')
-
-    search = request.GET.get('q')
-    if search:
-        materials = materials.filter(
-            Q(name__icontains=search) |
-            Q(article__icontains=search)
-        )
-
-    paginator = Paginator(materials, 50)
-    page_obj = paginator.get_page(request.GET.get('page'))
-
-    context = {
-        'materials': page_obj,
-        'page_title': 'Матеріали'
-    }
-    return render(request, 'warehouse/material_list.html', context)
 
 
-@staff_required
-def material_detail(request, pk):
-    """
-    Детальна сторінка матеріалу: загальний залишок, розподіл по складах, історія руху.
-    """
-    material = get_object_or_404(Material, pk=pk)
-
-    # 1. Залишки по складах (батч-агрегація)
-    warehouses_stock = []
-    total_quantity = 0
-
-    agg_rows = Transaction.objects.filter(
-        material=material,
-        transaction_type__in=['IN', 'OUT', 'LOSS']
-    ).values('warehouse_id').annotate(
-        in_qty=Sum('quantity', filter=Q(transaction_type='IN')),
-        out_qty=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
-    ).select_related()
-    wh_ids = [row['warehouse_id'] for row in agg_rows]
-    wh_map = {wh.id: wh for wh in Warehouse.objects.filter(id__in=wh_ids)}
-    for row in agg_rows:
-        balance = (row['in_qty'] or 0) - (row['out_qty'] or 0)
-        if balance > 0:
-            warehouses_stock.append({
-                'warehouse': wh_map.get(row['warehouse_id']),
-                'quantity': round(balance, 2)
-            })
-            total_quantity += balance
-
-    # 2. Оціночна вартість
-    avg_price = float(material.current_avg_price) if material.current_avg_price else 0.0
-    total_value = round(float(total_quantity) * avg_price, 2)
-
-    # 3. Останні транзакції
-    transactions = Transaction.objects.filter(material=material).select_related('warehouse', 'created_by', 'order').order_by('-created_at')[:20]
-
-    context = {
-        'material': material,
-        'warehouses_stock': warehouses_stock,
-        'total_quantity': round(total_quantity, 2),
-        'total_value': total_value,
-        'transactions': transactions,
-        'page_title': material.name
-    }
-    return render(request, 'warehouse/material_detail.html', context)
 
 
 # ==============================================================================
@@ -572,14 +353,3 @@ def manager_process_order(request, pk):
     order = get_object_or_404(Order.objects.select_related('warehouse'), pk=pk)
     enforce_warehouse_access_or_404(request.user, order.warehouse)
     return render(request, 'warehouse/manager_process_order.html', {'order': order})
-
-
-# Stubs
-@staff_required
-def create_po(request, pk):
-    """
-    Формування PO (Purchase Order).
-    """
-    order = get_object_or_404(Order.objects.select_related('warehouse'), pk=pk)
-    enforce_warehouse_access_or_404(request.user, order.warehouse)
-    return redirect('print_order_pdf', pk=pk)

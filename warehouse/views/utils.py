@@ -75,13 +75,6 @@ def check_access(user, warehouse):
 # 2. HELPER FUNCTIONS
 # ==============================================================================
 
-def is_transfer_tx(tx):
-    """
-    Перевіряє, чи є транзакція частиною переміщення.
-    Повертає True, якщо це переміщення (має transfer_group_id).
-    """
-    return tx.transfer_group_id is not None
-
 def work_writeoffs_qs(qs):
     """
     Фільтрує QuerySet, залишаючи тільки реальні операційні витрати/списання.
