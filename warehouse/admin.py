@@ -1,4 +1,4 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.admin import TabularInline
 from .models import (
     Material,
@@ -14,6 +14,8 @@ from .models import (
     StageLimit,
     UserProfile,
 )
+
+from .services import inventory
 
 # --- INLINES (Вкладені таблиці) ---
 
@@ -107,6 +109,26 @@ class TransactionAdmin(admin.ModelAdmin):
     search_fields = ("material__name", "description")
     date_hierarchy = "date"
 
+    # Видалення йде тим самим шляхом, що й на сайті: у кошик, з перевіркою залишку
+    # й разом з другою половиною переміщення. Типове видалення адмінки цього не робить.
+    def delete_model(self, request, obj):
+        self.delete_queryset(request, Transaction.objects.filter(pk=obj.pk))
+
+    def delete_queryset(self, request, queryset):
+        for pk in list(queryset.values_list("pk", flat=True)):
+            txn = Transaction.objects.filter(pk=pk).first()
+            if txn is None:  # друга половина вже видаленого переміщення
+                continue
+            try:
+                inventory.soft_delete_transaction(txn)
+            except inventory.InsufficientStockError as e:
+                self.message_user(
+                    request,
+                    f"Транзакцію #{pk} не видалено: товар уже витрачено "
+                    f"(залишок {e.available_qty} {e.material.unit}).",
+                    messages.ERROR,
+                )
+
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
@@ -114,6 +136,11 @@ class OrderAdmin(admin.ModelAdmin):
     list_filter = ("status", "priority", "warehouse")
     search_fields = ("id", "warehouse__name", "note")
     inlines = [OrderItemInline]
+
+    def delete_queryset(self, request, queryset):
+        # Масове видалення обходило б кошик
+        for order in queryset:
+            order.delete()
 
 
 @admin.register(AuditLog)

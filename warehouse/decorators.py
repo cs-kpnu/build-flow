@@ -3,6 +3,8 @@ from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse
 from django.core.cache import cache
 
+from .client_ip import get_client_ip
+
 
 def rate_limit(requests_per_minute=60, key_prefix="rl"):
     """
@@ -19,12 +21,7 @@ def rate_limit(requests_per_minute=60, key_prefix="rl"):
             if request.user.is_authenticated:
                 identifier = f"user_{request.user.id}"
             else:
-                x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-                if x_forwarded_for:
-                    ip = x_forwarded_for.split(",")[0].strip()
-                else:
-                    ip = request.META.get("REMOTE_ADDR", "unknown")
-                identifier = f"ip_{ip}"
+                identifier = f"ip_{get_client_ip(request)}"
 
             cache_key = f"{key_prefix}:{view_func.__name__}:{identifier}"
 

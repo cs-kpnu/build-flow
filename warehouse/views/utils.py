@@ -3,6 +3,7 @@ from django.http import Http404, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.urls import reverse
+from ..client_ip import get_client_ip
 from ..models import Transaction, Warehouse, Material, AuditLog
 from ..services.cache_utils import get_user_warehouse_ids, get_materials_for_select
 import json
@@ -350,14 +351,8 @@ def log_audit(
             user = req_user
 
         # 2. IP extraction (fail-safe)
-        meta = getattr(request, "META", {}) or {}
-
-        x_forwarded_for = meta.get("HTTP_X_FORWARDED_FOR")
-        if x_forwarded_for:
-            # Беремо перший IP зі списку проксі
-            ip = x_forwarded_for.split(",")[0].strip()
-        else:
-            ip = meta.get("REMOTE_ADDR")
+        if getattr(request, "META", None):
+            ip = get_client_ip(request)
 
     # 3. Smart creation: pass only allowed fields
     import logging

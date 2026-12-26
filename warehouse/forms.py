@@ -59,7 +59,8 @@ def validate_image_file(file):
             from PIL import Image
 
             file.seek(0)
-            img = Image.open(file)
+            # Перелік форматів не дає підсунути рідкісний формат під назвою .jpg
+            img = Image.open(file, formats=["JPEG", "PNG", "GIF", "WEBP"])
             img.verify()
             file.seek(0)
         except Exception as exc:

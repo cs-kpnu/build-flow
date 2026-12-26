@@ -10,7 +10,7 @@ Tests for warehouse/views/utils.py:
 
 import json
 from decimal import Decimal
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 
 from warehouse.models import Transaction, Order, AuditLog
@@ -162,7 +162,9 @@ class LogAuditTests(BaseTestCase):
         except Exception as e:
             self.fail(f"log_audit(None, 'CREATE') raised: {e}")
 
+    @override_settings(BEHIND_PROXY=True)
     def test_extracts_ip_from_x_forwarded_for(self):
+        """Останню адресу дописав наш проксі, попередні міг вигадати клієнт."""
         factory = RequestFactory()
         request = factory.get("/", HTTP_X_FORWARDED_FOR="1.2.3.4, 5.6.7.8")
         request.user = self.staff_user
@@ -171,7 +173,7 @@ class LogAuditTests(BaseTestCase):
             user=self.staff_user, action_type="CREATE"
         ).last()
         self.assertIsNotNone(entry)
-        self.assertEqual(entry.ip_address, "1.2.3.4")
+        self.assertEqual(entry.ip_address, "5.6.7.8")
 
     def test_uses_remote_addr_when_no_forwarded_for(self):
         factory = RequestFactory()
