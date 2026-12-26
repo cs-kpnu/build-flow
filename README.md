@@ -263,6 +263,8 @@ python -c "from django.core.management.utils import get_random_secret_key; print
 
 ## Архітектура
 
+Докладний опис шарів, моделі даних, статусів заявки й моделі доступу з діаграмами: [docs/architecture.md](docs/architecture.md).
+
 ```
 construction_crm/              # Django project (конфігурація)
 ├── settings.py                # Environment-aware налаштування
@@ -301,14 +303,13 @@ warehouse/                     # Основний застосунок
 
 ```mermaid
 flowchart LR
-    A([Прораб]) -->|Створює заявку| B[Order NEW]
-    B -->|Email + Telegram| N1[Менеджер отримує сповіщення]
-    N1 --> C{Менеджер}
-    C -->|Відхиляє| D[Order REJECTED]
-    C -->|Погоджує| E[Order APPROVED]
-    E --> F[Order IN_PURCHASE]
-    F --> G[Order IN_TRANSIT]
-    G -->|Прораб підтверджує прийом + QR| H[Order RECEIVED]
+    A([Прораб]) -->|Створює заявку| B[new]
+    B --> C{Менеджер}
+    C -->|Відхиляє| D[rejected]
+    C -->|Погоджує| E[approved]
+    E -->|Передає в закупівлю| F[purchasing]
+    F -->|Логіст відправляє| G[transit]
+    G -->|Прораб підтверджує прийом + QR| H[completed]
     H -->|Автоматично bulk_create| I[(Transaction IN)]
     I --> J[Залишок на складі +]
 ```
@@ -317,10 +318,11 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A[Прихід IN] --> D[(WarehouseStock)]
+    A[Прихід IN] --> D[(Transaction)]
     B[Списання OUT] --> D
     C[Втрати LOSS] --> D
-    D --> E[Середньозважена ціна]
+    D --> S[Залишок = IN − OUT − LOSS]
+    A --> E[Середньозважена ціна закупівель]
     D --> F[AuditLog поле-рівень]
 ```
 
@@ -330,7 +332,7 @@ flowchart LR
 
 ```
 Warehouse (Склад / Об'єкт)
-    ├── WarehouseStock          залишки по матеріалах
+    ├── Transaction             рухи товару; залишок = IN − OUT − LOSS
     ├── Order                   заявки на закупівлю
     ├── ConstructionStage       етапи будівництва
     └── UserProfile.warehouses  доступ користувачів
@@ -340,8 +342,7 @@ Order (Заявка)
     │   └── material FK         PROTECT — неможливо видалити матеріал з активними позиціями
     ├── OrderComment            коментарі / чат
     ├── Transaction             створюється при прийомі товару (bulk_create)
-    ├── is_deleted / deleted_at м'яке видалення (кошик)
-    └── deleted_by              хто видалив
+    └── is_deleted / deleted_at м'яке видалення (кошик)
 
 Material (Матеріал)
     ├── Category                категорія
@@ -362,9 +363,11 @@ Transaction (Рух матеріалу)
 
 ## Ролі користувачів
 
-Система використовує два рівні доступу:
-- **`is_staff`** — основний перемикач менеджер / прораб
-- **Django Groups** (Manager / Logistics / Foreman / Finance) — тонке налаштування через Permission system
+Доступ у views визначають дві речі:
+- **`is_staff`**: менеджер бачить усі склади, звіти й кошик, погоджує заявки, відправляє їх (логістика) і вносить ручний прихід.
+- **Склади користувача** (`UserProfile.warehouses`): прораб працює лише зі своїми складами, а чужі заявки, звіти й фото йому не показуються.
+
+Групи Django (Manager / Logistics / Foreman / Finance) створює `init_rbac` з правами для адмін-панелі. Таблиця нижче описує задуманий розподіл ролей, а в інтерфейсі зараз діє поділ «менеджер (staff) / прораб». Детальніше в [docs/architecture.md](docs/architecture.md).
 
 | Можливість | Manager | Logistics | Foreman | Finance |
 |------------|:-------:|:---------:|:-------:|:-------:|
