@@ -9,6 +9,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://postgresql.org)
 [![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?style=flat-square&logo=bootstrap&logoColor=white)](https://getbootstrap.com)
 [![Tests](https://github.com/cs-kpnu/build-flow/actions/workflows/tests.yml/badge.svg)](https://github.com/cs-kpnu/build-flow/actions/workflows/tests.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fcs-kpnu%2Fbuild-flow%2Fbadges%2Fcoverage.json&style=flat-square)](https://github.com/cs-kpnu/build-flow/actions/workflows/tests.yml)
 ![License](https://img.shields.io/badge/License-Proprietary-red?style=flat-square)
 
 Повний цикл від заявки на матеріали до їх списання на об'єкті —\

@@ -11,6 +11,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percent }}
 
     services:
       postgres:
@@ -69,8 +71,10 @@ jobs:
           coverage run manage.py test --verbosity 2
 
       - name: Coverage report
+        id: coverage
         run: |
           coverage report
+          echo "percent=$(coverage report --format=total)" >> "$GITHUB_OUTPUT"
           {
             echo "### Покриття тестами"
             echo
@@ -84,3 +88,44 @@ jobs:
         env:
           DJANGO_ENV: production
           DJANGO_ALLOWED_HOSTS: localhost
+
+  # Бейдж покриття без зовнішніх сервісів: після пушу в main записує
+  # coverage.json у гілку badges, а shields.io малює з нього бейдж у README.
+  coverage-badge:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish coverage.json to the badges branch
+        env:
+          PERCENT: ${{ needs.test.outputs.coverage }}
+        run: |
+          case "$PERCENT" in ''|*[!0-9]*) echo "No coverage value"; exit 1;; esac
+          if   [ "$PERCENT" -ge 90 ]; then COLOR=brightgreen
+          elif [ "$PERCENT" -ge 80 ]; then COLOR=green
+          elif [ "$PERCENT" -ge 70 ]; then COLOR=yellow
+          else COLOR=red; fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin badges >/dev/null; then
+            git fetch --depth 1 origin badges
+            git checkout -B badges FETCH_HEAD
+          else
+            git checkout --orphan badges
+            git rm -rfq .
+          fi
+
+          printf '{"schemaVersion": 1, "label": "coverage", "message": "%s%%", "color": "%s"}\n' \
+            "$PERCENT" "$COLOR" > coverage.json
+          git add coverage.json
+          if git diff --cached --quiet; then
+            echo "Coverage unchanged"
+          else
+            git commit -m "coverage: ${PERCENT}%"
+            git push origin badges
+          fi
