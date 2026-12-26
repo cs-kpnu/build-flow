@@ -1,0 +1,51 @@
+# Тимчасовий запуск: знімає скріншоти для README. Буде прибраний з цього PR.
+name: Screenshots
+
+on:
+  push:
+    branches: [docs/readme-screenshots]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: warehouse_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DJANGO_ENV: development
+      DJANGO_DEBUG: "True"
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DB_PASSWORD: postgres
+      DB_HOST: localhost
+      DJANGO_LOG_LEVEL: WARNING
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          python manage.py migrate --noinput
+          python manage.py init_rbac
+          python manage.py seed_data
+      - run: |
+          python manage.py runserver 127.0.0.1:8000 > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health/ && break; sleep 1; done
+      - run: python scripts/take_screenshots.py docs/screenshots
+      - if: always()
+        run: tail -50 server.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: docs/screenshots/
