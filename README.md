@@ -580,6 +580,15 @@ pip install coverage
 coverage run manage.py test && coverage report
 ```
 
+Стиль коду перевіряє [ruff](https://docs.astral.sh/ruff/): CI падає, якщо `ruff check` знаходить помилку або код не відформатований. Перед комітом:
+
+```bash
+pip install ruff==0.17.8
+ruff check . && ruff format .
+```
+
+Комміт, який лише відформатував увесь код, записаний у `.git-blame-ignore-revs`, тож `git blame` на GitHub його пропускає.
+
 | Область | Опис |
 |---------|------|
 | `InventoryService` | Прихід, списання, bulk операції, середня ціна |

@@ -54,10 +54,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Lint (ruff)
+      - name: Lint and format check (ruff)
         run: |
-          pip install ruff
+          pip install ruff==0.17.8
           ruff check .
+          ruff format --check .
 
       - name: Django system check
         run: python manage.py check
