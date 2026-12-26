@@ -474,9 +474,18 @@ def delete_order_permanent(request, pk):
 def delete_transaction(request, pk):
     """М'яке видалення транзакції (переміщення до кошика)."""
     txn = get_object_or_404(Transaction, pk=pk)
-    log_audit(request, 'DELETE', txn, old_val=f"Transaction #{txn.id} moved to trash")
-    txn.delete()  # soft delete
-    messages.success(request, f"Транзакцію #{txn.id} переміщено до кошика.")
+    try:
+        moved = inventory.soft_delete_transaction(txn)
+    except InsufficientStockError as e:
+        messages.error(
+            request,
+            f"Транзакцію #{txn.id} не можна видалити: товар уже витрачено "
+            f"(залишок {e.available_qty} {e.material.unit} на «{e.warehouse.name}»)."
+        )
+    else:
+        ids = ", ".join(f"#{t.id}" for t in moved)
+        log_audit(request, 'DELETE', txn, old_val=f"Transaction(s) {ids} moved to trash")
+        messages.success(request, f"Транзакції {ids} переміщено до кошика.")
     next_url = request.POST.get('next')
     if next_url and url_has_allowed_host_and_scheme(
         next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
@@ -493,9 +502,18 @@ def restore_transaction(request, pk):
     if not txn:
         messages.error(request, "Транзакцію не знайдено в кошику.")
         return redirect('trash')
-    txn.restore()
-    log_audit(request, 'UPDATE', txn, new_val=f"Transaction #{txn.id} restored from trash")
-    messages.success(request, f"Транзакцію #{txn.id} відновлено.")
+    try:
+        restored = inventory.restore_transaction(txn)
+    except InsufficientStockError as e:
+        messages.error(
+            request,
+            f"Транзакцію #{txn.id} не можна відновити: на «{e.warehouse.name}» залишилось "
+            f"лише {e.available_qty} {e.material.unit}."
+        )
+        return redirect('trash')
+    ids = ", ".join(f"#{t.id}" for t in restored)
+    log_audit(request, 'UPDATE', txn, new_val=f"Transaction(s) {ids} restored from trash")
+    messages.success(request, f"Транзакції {ids} відновлено.")
     return redirect('trash')
 
 
