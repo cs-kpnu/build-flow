@@ -4,14 +4,14 @@ Tests for warehouse/decorators.py:
   - @group_required
   - @rate_limit
 """
-from django.test import TestCase, RequestFactory
-from django.contrib.auth.models import User, Group, AnonymousUser
+from django.test import RequestFactory
+from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.urls import reverse
 
-from warehouse.decorators import staff_required, group_required, rate_limit
+from warehouse.decorators import staff_required, group_required
 from warehouse.tests.base import BaseTestCase
 
 

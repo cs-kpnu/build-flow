@@ -4,10 +4,8 @@ Tests for model methods:
   - Material.update_material_avg_price()
 """
 from decimal import Decimal
-from django.test import TestCase
-from django.contrib.auth.models import User
 
-from warehouse.models import Material, Warehouse, Transaction
+from warehouse.models import Material
 from warehouse.services import inventory
 from warehouse.tests.base import BaseTestCase
 
@@ -82,7 +80,6 @@ class MaterialAvgPriceTests(BaseTestCase):
         self.add_stock(qty=200, price=Decimal('30.00'))
         self.add_stock(qty=100, price=Decimal('60.00'))
         self.mat_cement.refresh_from_db()
-        expected = ((200 * 30 + 100 * 60) / 300)
         self.assertEqual(self.mat_cement.current_avg_price, Decimal('40.00'))
 
     def test_no_transactions_no_crash(self):

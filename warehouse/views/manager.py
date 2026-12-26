@@ -1,20 +1,17 @@
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Sum, F, Case, When, DecimalField, Count
+from django.db.models import Q, Sum, Count
 from django.shortcuts import render, get_object_or_404, redirect
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.http import HttpResponseForbidden, HttpResponseBadRequest, HttpResponse
-from django.utils import timezone
 
 # --- Models Import ---
 from ..models import (
     Order, OrderItem, OrderComment, Material,
-    Warehouse, Transaction, Supplier, Category, ConstructionStage, SupplierPrice
+    Warehouse, Transaction, Supplier, SupplierPrice
 )
 from .utils import (
-    get_warehouse_balance, log_audit,
-    get_allowed_warehouses, restrict_warehouses_qs, enforce_warehouse_access_or_404,
+    log_audit,
+    get_allowed_warehouses, enforce_warehouse_access_or_404,
     capture_order_snapshot, compute_order_diff,
 )
 from ..decorators import staff_required
@@ -40,7 +37,7 @@ except ImportError:
             model = OrderComment
             fields = ['text']
             widgets = {'text': forms.Textarea(attrs={'rows': 3, 'placeholder': 'Ваш коментар...'})}
-    
+
     OrderFnItemFormSet = inlineformset_factory(Order, OrderItem, form=OrderItemForm, extra=1)
 
 
@@ -294,9 +291,9 @@ def order_approve(request, pk):
                   }})
         messages.success(request, f"Заявку #{order.id} погоджено!")
         return redirect('manager_order_detail', pk=pk)
-    
+
     return render(request, 'warehouse/order_confirm_action.html', {
-        'order': order, 
+        'order': order,
         'action': 'approve',
         'title': 'Погодити заявку?'
     })
@@ -335,7 +332,7 @@ def order_reject(request, pk):
         return redirect('manager_order_detail', pk=pk)
 
     return render(request, 'warehouse/order_confirm_action.html', {
-        'order': order, 
+        'order': order,
         'action': 'reject',
         'title': 'Відхилити заявку?'
     })
@@ -384,17 +381,17 @@ def material_list(request):
     Довідник матеріалів.
     """
     materials = Material.objects.all().order_by('name')
-    
+
     search = request.GET.get('q')
     if search:
         materials = materials.filter(
-            Q(name__icontains=search) | 
+            Q(name__icontains=search) |
             Q(article__icontains=search)
         )
-        
+
     paginator = Paginator(materials, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
-    
+
     context = {
         'materials': page_obj,
         'page_title': 'Матеріали'
@@ -408,7 +405,7 @@ def material_detail(request, pk):
     Детальна сторінка матеріалу: загальний залишок, розподіл по складах, історія руху.
     """
     material = get_object_or_404(Material, pk=pk)
-    
+
     # 1. Залишки по складах (батч-агрегація)
     warehouses_stock = []
     total_quantity = 0
@@ -430,11 +427,11 @@ def material_detail(request, pk):
                 'quantity': round(balance, 2)
             })
             total_quantity += balance
-            
+
     # 2. Оціночна вартість
     avg_price = float(material.current_avg_price) if material.current_avg_price else 0.0
     total_value = round(float(total_quantity) * avg_price, 2)
-    
+
     # 3. Останні транзакції
     transactions = Transaction.objects.filter(material=material).select_related('warehouse', 'created_by', 'order').order_by('-created_at')[:20]
 
@@ -462,11 +459,11 @@ def split_order(request, pk):
     original_order = get_object_or_404(Order.objects.select_related('warehouse'), pk=pk)
     enforce_warehouse_access_or_404(request.user, original_order.warehouse)
     items = original_order.items.select_related('material').all()
-    
+
     # Групуємо постачальників для форми
     suppliers = Supplier.objects.all()
     suppliers_map = {s.id: s for s in suppliers}
-    
+
     if request.method == 'POST':
         with transaction.atomic():
             # Ре-фетч із блокуванням щоб уникнути паралельного split тієї ж заявки
@@ -478,20 +475,20 @@ def split_order(request, pk):
 
             for item in items:
                 group_key = request.POST.get(f'item_{item.id}')
-                
+
                 # Якщо група не 'default'/'original' (залишити в старій), переносимо
                 if group_key and group_key != 'original':
                     if group_key not in new_orders_map:
                         supplier_id = None
                         supplier = None
-                        
+
                         if group_key.startswith('sup_'):
                             try:
                                 supplier_id = int(group_key.split('_')[1])
                                 supplier = Supplier.objects.get(pk=supplier_id)
                             except (ValueError, Supplier.DoesNotExist):
                                 pass
-                        
+
                         new_order = Order.objects.create(
                             warehouse=original_order.warehouse,
                             created_by=original_order.created_by,
@@ -502,26 +499,26 @@ def split_order(request, pk):
                             note=f"Розділено із заявки #{original_order.id}"
                         )
                         new_orders_map[group_key] = new_order
-                    
+
                     target_order = new_orders_map[group_key]
                     item.order = target_order
-                    
+
                     # Підтягуємо ціну постачальника
                     if target_order.supplier:
                         price_obj = SupplierPrice.objects.filter(
-                            supplier=target_order.supplier, 
+                            supplier=target_order.supplier,
                             material=item.material
                         ).first()
                         if price_obj:
                             item.supplier_price = price_obj.price
-                            
+
                     item.save()
                     moved_count += 1
 
             if new_orders_map:
                 original_order.note = f"{original_order.note} | Частково розділена."
                 original_order.save()
-                
+
                 if original_order.items.count() == 0:
                     original_order.status = 'rejected'
                     original_order._actor = request.user
@@ -530,11 +527,10 @@ def split_order(request, pk):
 
                 log_audit(request, 'UPDATE', original_order, new_val=f"Split into {len(new_orders_map)} new orders")
                 messages.success(request, f"Успішно розділено на {len(new_orders_map)} нових заявок! Перенесено {moved_count} товарів.")
-                
+
             return redirect('manager_dashboard')
 
     # Для кожного item готуємо: постачальники з ціною та без
-    all_supplier_ids = set(suppliers_map.keys())
     items_with_suppliers = []
     # Ціни постачальників для всіх позицій одним запитом
     prices_by_material = {}

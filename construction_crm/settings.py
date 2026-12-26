@@ -63,10 +63,10 @@ else:
 
 # --- SECURITY WARNING: don't run with debug turned on in production! ---
 if DJANGO_ENV == 'production':
-    # На проді DEBUG має бути False. 
+    # На проді DEBUG має бути False.
     # Якщо забули виставити в .env, форсуємо False для безпеки.
     DEBUG = parse_bool(os.getenv('DJANGO_DEBUG', 'False'), False)
-    
+
     # Критична перевірка: не дозволяємо запуск з DEBUG=True на проді
     if DEBUG and not IS_CHECK_OR_TEST:
         print("WARNING: Running in PRODUCTION mode with DEBUG=True is highly insecure!")
@@ -99,10 +99,10 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    
+
     # Third-party apps
     # 'rest_framework', # Uncomment if needed
-    
+
     # Local apps
     'warehouse',
 ]
@@ -297,11 +297,11 @@ if DJANGO_ENV == 'production':
     SECURE_SSL_REDIRECT = parse_bool(os.getenv('DJANGO_SECURE_SSL_REDIRECT', 'True'), True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    
+
     # Proxy configuration (e.g. Nginx, Heroku, AWS ELB)
     if parse_bool(os.getenv('DJANGO_BEHIND_PROXY', 'False')):
         SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-    
+
     # HSTS налаштування
     # Default 31536000 (1 рік) у prod. Env дозволяє налаштувати.
     try:

@@ -7,15 +7,12 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 import datetime
-from django.http import HttpResponseForbidden, JsonResponse, HttpResponse
-from django.db.models import Q
-import json
+from django.http import JsonResponse, HttpResponse
 import logging
-from decimal import Decimal
 
 logger = logging.getLogger('warehouse')
 
-from ..models import Order, OrderItem, Warehouse, Material, Supplier, AuditLog, Transaction
+from ..models import Order, Transaction
 from ..forms import OrderForm, OrderItemFormSet, validate_image_file
 from ..services import inventory
 from ..services.inventory import InsufficientStockError
@@ -125,7 +122,7 @@ def create_order(request):
                         return redirect('foreman_order_detail', pk=order.id)
             except (ValidationError, ValueError) as e:
                 messages.error(request, f"Помилка валідації: {e}")
-            except Exception as e:
+            except Exception:
                 logger.exception(f"Order creation failed for user {request.user.id}")
                 messages.error(request, "Помилка при створенні заявки. Спробуйте ще раз.")
     else:
@@ -144,11 +141,11 @@ def edit_order(request, pk):
     Редагування існуючої заявки.
     """
     order = get_object_or_404(Order, pk=pk)
-    
+
     # Перевірка прав: редагувати може автор або менеджер
     if not request.user.is_staff and order.created_by != request.user:
         return HttpResponse("⛔ Немає доступу до редагування цієї заявки", status=403)
-        
+
     # Заборона редагування завершених заявок (опціонально)
     if order.status in ['completed', 'rejected']:
         messages.warning(request, "Цю заявку вже не можна редагувати, оскільки вона закрита.")
@@ -187,7 +184,7 @@ def edit_order(request, pk):
                         return redirect('foreman_order_detail', pk=order.id)
             except (ValidationError, ValueError) as e:
                 messages.error(request, f"Помилка валідації: {e}")
-            except Exception as e:
+            except Exception:
                 logger.exception(f"Order edit failed for order {order.id}, user {request.user.id}")
                 messages.error(request, "Помилка при збереженні. Спробуйте ще раз.")
     else:
@@ -240,7 +237,7 @@ def logistics_monitor(request):
         .select_related('warehouse', 'created_by') \
         .prefetch_related('items__material') \
         .order_by('expected_date')
-    
+
     return render(request, 'warehouse/logistics.html', {
         'purchasing_orders': purchasing_orders,
         'transit_orders': transit_orders
@@ -252,7 +249,7 @@ def mark_order_shipped(request, pk):
     Логіст позначає, що товар виїхав (status -> transit).
     """
     order = get_object_or_404(Order, pk=pk)
-    
+
     if request.method == 'POST':
         # Відправити можна лише заявку в закупівлі. Інакше, наприклад, вже
         # прийняту заявку можна було б повернути в 'transit' і прийняти вдруге.
@@ -263,11 +260,11 @@ def mark_order_shipped(request, pk):
         # Тут можна обробити дані водія/авто з форми
         driver_phone = request.POST.get('driver_phone')
         vehicle_number = request.POST.get('vehicle_number')
-        
+
         # Можна зберегти це в примітку
         note_add = f"\n[Логістика] Водій: {driver_phone}, Авто: {vehicle_number}"
         order.note += note_add
-        
+
         old_status = order.get_status_display()
         order.status = 'transit'
         order._actor = request.user
@@ -278,7 +275,7 @@ def mark_order_shipped(request, pk):
                       'old': old_status, 'new': order.get_status_display(), 'label': 'Статус',
                   }})
         messages.success(request, f"Заявку #{order.id} відправлено (Transit).")
-        
+
     return redirect('logistics_monitor')
 
 @login_required
@@ -339,7 +336,7 @@ def confirm_receipt(request, pk):
             messages.error(request, f"Недостатньо товару на складі: {e.material.name}")
         except (ValidationError, ValueError) as e:
             messages.error(request, f"Помилка валідації: {e}")
-        except Exception as e:
+        except Exception:
             logger.exception(f"Order receipt failed for order {order.id}, user {request.user.id}")
             messages.error(request, "Помилка при прийомі товару. Спробуйте ще раз.")
 
@@ -384,7 +381,7 @@ def check_order_duplicates(request):
                 'items': items_str
             })
         return JsonResponse({'exists': True, 'orders': data})
-        
+
     return JsonResponse({'exists': False})
 
 @login_required

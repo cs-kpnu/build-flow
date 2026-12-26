@@ -2,8 +2,7 @@ from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum, F, DecimalField, ExpressionWrapper
 from django.utils import timezone
-from datetime import timedelta
-from ..models import Transaction, Order, StageLimit, Material
+from ..models import Transaction, StageLimit
 # Імпортуємо правильні функції з utils
 from .utils import get_user_warehouses, get_multi_warehouse_balance, restrict_warehouses_qs, get_stage_fact_map, work_writeoffs_qs
 
@@ -18,7 +17,7 @@ def project_dashboard(request):
         F('quantity') * F('price'),
         output_field=DecimalField(max_digits=14, decimal_places=2)
     )
-    
+
     # 1. Гроші (Витрати)
     # Не-staff бачить лише дані своїх складів
     user_txs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
@@ -28,13 +27,13 @@ def project_dashboard(request):
     total_spent = spent_txs.aggregate(
         s=Sum(spent_expr)
     )['s'] or 0
-    
+
     # 2. Витрати за місяць
     start_month = timezone.localdate().replace(day=1)
     spent_this_month = spent_txs.filter(
         date__gte=start_month
     ).aggregate(s=Sum(spent_expr))['s'] or 0
-    
+
     # 3. Критичні залишки
     critical_items = []
     warehouses = list(get_user_warehouses(request.user))
@@ -43,12 +42,12 @@ def project_dashboard(request):
 
     for wh in warehouses:
         balance = balances.get(wh.id, {})
-        
+
         for material, qty in balance.items():
             # 🔥 ВИПРАВЛЕНО: material - це об'єкт моделі, використовуємо getattr замість .get()
             # Також підтримуємо обидва варіанти назви поля (min_limit або min_stock)
             min_limit = getattr(material, 'min_limit', 0) or getattr(material, 'min_stock', 0)
-            
+
             if min_limit > 0 and qty <= min_limit:
                 critical_items.append({
                     'warehouse': wh.name,
@@ -66,14 +65,14 @@ def project_dashboard(request):
     ).order_by('stage__id')[:6])
     fact_map = get_stage_fact_map(limits)
 
-    for l in limits:
-        fact = fact_map.get((l.stage_id, l.material_id), 0)
-        
-        percent = (fact / l.planned_quantity * 100) if l.planned_quantity > 0 else 0
-        
+    for lim in limits:
+        fact = fact_map.get((lim.stage_id, lim.material_id), 0)
+
+        percent = (fact / lim.planned_quantity * 100) if lim.planned_quantity > 0 else 0
+
         concrete_stages.append({
-            'name': l.stage.name,
-            'plan': int(l.planned_quantity),
+            'name': lim.stage.name,
+            'plan': int(lim.planned_quantity),
             'fact': int(fact),
             'percent': int(percent)
         })
@@ -83,7 +82,7 @@ def project_dashboard(request):
     last_txs = user_txs.select_related('created_by', 'material').order_by('-created_at')[:5]
     for tx in last_txs:
         t_type = "Переміщення" if tx.transfer_group_id else tx.get_transaction_type_display()
-        
+
         recent_logs.append({
             'title': f"{t_type}: {tx.material.name}",
             'desc': f"{tx.quantity} {tx.material.unit} — {tx.created_by.get_full_name() if tx.created_by else 'Система'}",

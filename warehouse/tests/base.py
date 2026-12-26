@@ -10,7 +10,7 @@ from django.contrib.auth.models import User, Group
 from decimal import Decimal
 
 from warehouse.models import (
-    Warehouse, Material, Order, OrderItem, UserProfile,
+    Warehouse, Material, Order, OrderItem,
 )
 from warehouse.services import inventory
 

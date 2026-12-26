@@ -1,11 +1,10 @@
-import uuid
 from decimal import Decimal, ROUND_HALF_UP
 from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
-from django.db.models import Sum, F, DecimalField, ExpressionWrapper, Q
-from django.db.models.signals import post_save, post_delete
+from django.db.models import Sum, F, DecimalField, Q
+from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -58,21 +57,21 @@ class SoftDeleteMixin(models.Model):
 class Warehouse(models.Model):
     name = models.CharField("Назва складу / Об'єкту", max_length=100)
     address = models.CharField("Адреса", max_length=255, blank=True)
-    
+
     # DECIMAL UPDATE: Гроші (2 знаки)
     budget_limit = models.DecimalField(
-        "Бюджетний ліміт (грн)", 
-        max_digits=14, 
-        decimal_places=2, 
+        "Бюджетний ліміт (грн)",
+        max_digits=14,
+        decimal_places=2,
         default=Decimal("0.00")
     )
-    
+
     responsible_user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, 
-        on_delete=models.SET_NULL, 
-        null=True, 
-        blank=True, 
-        related_name='managed_warehouses', 
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='managed_warehouses',
         verbose_name='Відповідальний'
     )
 
@@ -120,18 +119,18 @@ class Material(models.Model):
     characteristics = models.TextField("Характеристики", blank=True)
     unit = models.CharField("Од. виміру", max_length=20, default='шт')
     category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Категорія")
-    
+
     # DECIMAL UPDATE: Ціна (2 знаки), Кількість (3 знаки)
     current_avg_price = models.DecimalField(
-        "Середня ціна", 
-        max_digits=14, 
-        decimal_places=2, 
+        "Середня ціна",
+        max_digits=14,
+        decimal_places=2,
         default=Decimal("0.00")
     )
     min_limit = models.DecimalField(
-        "Мін. залишок (ліміт)", 
-        max_digits=14, 
-        decimal_places=3, 
+        "Мін. залишок (ліміт)",
+        max_digits=14,
+        decimal_places=3,
         default=Decimal("0.000")
     )
 
@@ -148,7 +147,7 @@ class Material(models.Model):
         Загальний залишок матеріалу по всіх складах.
         Сума приходів (IN) мінус сума витрат (OUT, LOSS).
         """
-        from django.db.models import Sum, Q
+        from django.db.models import Sum
 
         agg = self.transactions.aggregate(
             in_qty=Sum('quantity', filter=Q(transaction_type='IN')),
@@ -218,12 +217,12 @@ class StageLimit(models.Model):
     """
     stage = models.ForeignKey(ConstructionStage, on_delete=models.CASCADE, related_name='limits')
     material = models.ForeignKey(Material, on_delete=models.CASCADE)
-    
+
     # DECIMAL UPDATE: Кількість (3 знаки)
     planned_quantity = models.DecimalField(
-        "План. кількість", 
-        max_digits=14, 
-        decimal_places=3, 
+        "План. кількість",
+        max_digits=14,
+        decimal_places=3,
         default=Decimal("0.000")
     )
 
@@ -253,18 +252,18 @@ class Order(SoftDeleteMixin, models.Model):
     warehouse = models.ForeignKey(Warehouse, on_delete=models.CASCADE, verbose_name="Куди (Склад)")
     status = models.CharField("Статус", max_length=20, choices=STATUS_CHOICES, default='new')
     priority = models.CharField("Пріоритет", max_length=20, choices=PRIORITY_CHOICES, default='medium')
-    
+
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, verbose_name="Автор")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     expected_date = models.DateField("Очікувана дата", null=True, blank=True)
-    
+
     note = models.TextField("Примітка", blank=True)
     request_photo = models.ImageField(upload_to='orders/requests/', null=True, blank=True, verbose_name="Фото заявки")
-    
+
     # Для логістики (якщо це переміщення з іншого складу)
     source_warehouse = models.ForeignKey(Warehouse, on_delete=models.SET_NULL, null=True, blank=True, related_name='outgoing_orders', verbose_name="Звідки (якщо переміщення)")
-    
+
     # Підтвердження отримання
     proof_photo = models.ImageField(upload_to='orders/proofs/', null=True, blank=True, verbose_name="Фото ТТН/Факт")
 
@@ -280,30 +279,30 @@ class Order(SoftDeleteMixin, models.Model):
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
     material = models.ForeignKey(Material, on_delete=models.PROTECT, verbose_name="Матеріал")
-    
+
     # DECIMAL UPDATE: Кількість (3 знаки)
     quantity = models.DecimalField(
-        "Кількість (План)", 
-        max_digits=14, 
-        decimal_places=3, 
+        "Кількість (План)",
+        max_digits=14,
+        decimal_places=3,
         default=Decimal("0.000")
     )
     quantity_fact = models.DecimalField(
-        "Кількість (Факт)", 
-        max_digits=14, 
-        decimal_places=3, 
-        default=Decimal("0.000"), 
+        "Кількість (Факт)",
+        max_digits=14,
+        decimal_places=3,
+        default=Decimal("0.000"),
         blank=True
     )
-    
+
     supplier = models.ForeignKey(Supplier, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Постачальник")
-    
+
     # DECIMAL UPDATE: Ціна (2 знаки)
     supplier_price = models.DecimalField(
-        "Ціна закупки", 
-        max_digits=14, 
-        decimal_places=2, 
-        null=True, 
+        "Ціна закупки",
+        max_digits=14,
+        decimal_places=2,
+        null=True,
         blank=True
     )
 
@@ -326,31 +325,31 @@ class Transaction(SoftDeleteMixin, models.Model):
         ('IN', 'Прихід'),
         ('OUT', 'Списання'),
         ('LOSS', 'Втрати / Бій'),
-        # 'TRANSFER' використовується тільки для відображення груп транзакцій, 
+        # 'TRANSFER' використовується тільки для відображення груп транзакцій,
         # у базі зберігаються як OUT + IN з transfer_group_id
     ]
 
     transaction_type = models.CharField("Тип", max_length=10, choices=TYPE_CHOICES)
     warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name='transactions')
     material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name='transactions')
-    
+
     # DECIMAL UPDATE: Кількість (3 знаки), Ціна (2 знаки)
     quantity = models.DecimalField("Кількість", max_digits=14, decimal_places=3)
     price = models.DecimalField("Ціна (на момент)", max_digits=14, decimal_places=2, default=Decimal("0.00"))
-    
+
     date = models.DateField("Дата операції", default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
-    
+
     description = models.CharField("Коментар", max_length=255, blank=True)
-    
+
     # Зв'язки
     order = models.ForeignKey(Order, on_delete=models.SET_NULL, null=True, blank=True, related_name='transactions')
     stage = models.ForeignKey(ConstructionStage, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Етап робіт")
-    
+
     # Для переміщень (групує OUT та IN)
     transfer_group_id = models.UUIDField(null=True, blank=True, db_index=True)
-    
+
     photo = models.ImageField(upload_to='transactions/', null=True, blank=True, verbose_name="Фото підтвердження")
 
     class Meta:
@@ -369,7 +368,7 @@ class Transaction(SoftDeleteMixin, models.Model):
 class SupplierPrice(models.Model):
     supplier = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name='prices')
     material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name='supplier_prices')
-    
+
     # DECIMAL UPDATE: Ціна (2 знаки)
     price = models.DecimalField("Ціна (грн)", max_digits=14, decimal_places=2)
     updated_at = models.DateTimeField(auto_now=True)
@@ -393,14 +392,14 @@ class AuditLog(models.Model):
         ('ORDER_STATUS', 'Зміна статусу заявки'),
         ('ORDER_RECEIVED', 'Прийом заявки'),
     ]
-    
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     action_type = models.CharField(max_length=20, choices=ACTION_TYPES)
-    
+
     content_type = models.ForeignKey(ContentType, on_delete=models.SET_NULL, null=True, blank=True)
     object_id = models.PositiveIntegerField(null=True, blank=True)
     content_object = GenericForeignKey('content_type', 'object_id')
-    
+
     old_value = models.TextField(null=True, blank=True)
     new_value = models.TextField(null=True, blank=True)
     changed_fields = models.JSONField(

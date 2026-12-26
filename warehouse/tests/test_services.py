@@ -9,7 +9,7 @@ from django.test import TestCase
 
 from warehouse.services.inventory import (
     to_decimal, assert_stock_available,
-    InvalidPriceError, InvalidQuantityError, InsufficientStockError,
+    InvalidPriceError, InsufficientStockError,
     create_incoming,
 )
 from warehouse.tests.base import BaseTestCase

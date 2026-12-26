@@ -4,15 +4,11 @@ Tests for warehouse/forms.py:
   - OrderForm IDOR protection (warehouse access)
   - ProfileUpdateForm image validation
 """
-from decimal import Decimal
 from io import BytesIO
 
-from django.test import TestCase
 from django.core.files.uploadedfile import InMemoryUploadedFile, SimpleUploadedFile
 
 from warehouse.forms import TransactionForm, OrderForm, ProfileUpdateForm
-from warehouse.models import Transaction
-from warehouse.services import inventory
 from warehouse.tests.base import BaseTestCase
 
 

@@ -1,0 +1,16 @@
+# Налаштування лінтера: `ruff check .`
+target-version = "py311"
+extend-exclude = ["warehouse/migrations"]
+
+[lint]
+# E/W: pycodestyle, F: pyflakes (невикористані імпорти, змінні), B: типові баги (bugbear)
+select = ["E", "F", "W", "B"]
+ignore = [
+    "E501",  # довжина рядка: у коді багато україномовних коментарів і рядків
+    "E402",  # імпорти після логера в кількох views — стилістика, не помилка
+    "E701",  # однорядкові `if ...: return` — стилістика
+]
+
+[lint.per-file-ignores]
+# __init__ реекспортує views для urls.py
+"**/__init__.py" = ["F401"]

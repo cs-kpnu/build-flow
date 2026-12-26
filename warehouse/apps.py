@@ -5,4 +5,5 @@ class WarehouseConfig(AppConfig):
     name = 'warehouse'
 
     def ready(self):
-        import warehouse.signals
+        # Підключає обробники сигналів (сповіщення, кеш, аудит входів)
+        import warehouse.signals  # noqa: F401

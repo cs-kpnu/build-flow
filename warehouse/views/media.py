@@ -60,5 +60,5 @@ def protected_media(request, path):
 
     try:
         return FileResponse(open(full_path, 'rb'))
-    except (FileNotFoundError, IsADirectoryError):
-        raise Http404("Файл не знайдено.")
+    except (FileNotFoundError, IsADirectoryError) as exc:
+        raise Http404("Файл не знайдено.") from exc

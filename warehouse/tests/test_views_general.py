@@ -9,12 +9,10 @@ Tests for views/general.py and views/home.py:
   - material_detail
   - load_stages (AJAX)
 """
-from decimal import Decimal
-from django.test import TestCase
 from django.urls import reverse
 from django.core.cache import cache
 
-from warehouse.models import Material, Warehouse, ConstructionStage
+from warehouse.models import Material, ConstructionStage
 from warehouse.tests.base import BaseTestCase
 
 

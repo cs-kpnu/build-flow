@@ -652,7 +652,6 @@ class Command(BaseCommand):
     # ──────────────────────────────────────────────
     def _transfers(self):
         main = self.warehouses[0]
-        targets = self.warehouses[1:]
         admin = self.admin
 
         transfer_plan = [
@@ -701,7 +700,7 @@ class Command(BaseCommand):
                 self.foremen[0]
             )
             # 20 списань на кожен об'єкт за 60 днів → красивий OUT-графік
-            for i in range(20):
+            for _i in range(20):
                 mat = random.choice(self.materials[:15])  # Основні матеріали
                 stage = random.choice(stages)
                 d = days_ago(random.randint(1, 60))

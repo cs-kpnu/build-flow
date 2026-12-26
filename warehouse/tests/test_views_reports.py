@@ -19,12 +19,9 @@ Tests for views/reports.py and analytics views:
   - mechanisms_analytics
   - project_dashboard
 """
-from decimal import Decimal
-from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from warehouse.models import Order, Transaction
 from warehouse.services import inventory
 from warehouse.tests.base import BaseTestCase
 

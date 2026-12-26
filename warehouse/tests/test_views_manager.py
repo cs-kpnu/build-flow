@@ -9,11 +9,9 @@ Tests for views/manager.py:
   - split_order
   - create_po
 """
-from decimal import Decimal
-from django.test import TestCase
 from django.urls import reverse
 
-from warehouse.models import Order, OrderComment
+from warehouse.models import OrderComment
 from warehouse.tests.base import BaseTestCase
 
 
