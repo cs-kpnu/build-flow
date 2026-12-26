@@ -8,7 +8,12 @@ from decimal import Decimal, ROUND_HALF_UP
 from ..models import Order, OrderComment, Transaction, Warehouse
 
 # Імпортуємо форми. OrderFnItemFormSet тепер існує в forms.py (як аліас)
-from .utils import get_user_warehouses, check_access, get_warehouse_balance
+from .utils import (
+    check_access,
+    get_user_warehouses,
+    get_warehouse_balance,
+    notify_comment,
+)
 
 # ==============================================================================
 # ДЕТАЛІ ЗАЯВКИ (FOREMAN)
@@ -33,9 +38,10 @@ def foreman_order_detail(request, pk):
     if request.method == "POST" and "comment_text" in request.POST:
         comment_text = request.POST.get("comment_text")
         if comment_text:
-            OrderComment.objects.create(
+            comment = OrderComment.objects.create(
                 order=order, author=request.user, text=comment_text
             )
+            notify_comment(request, comment)
             # Повертаємо до щойно написаного, а не на початок сторінки
             return redirect(reverse("foreman_order_detail", args=[pk]) + "#chat-end")
 

@@ -1,10 +1,15 @@
 from django.db.models import Sum, Q
 from django.http import Http404, JsonResponse
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.urls import reverse
 from ..models import Transaction, Warehouse, Material, AuditLog
 from ..services.cache_utils import get_user_warehouse_ids, get_materials_for_select
 import json
+import logging
 from decimal import Decimal
+
+logger = logging.getLogger("warehouse")
 
 # ==============================================================================
 # 1. ДОСТУП ТА БЕЗПЕКА
@@ -391,6 +396,31 @@ def log_audit(
     except (ValueError, TypeError) as e:
         # Не блокуємо основну операцію через помилку логування
         logger.warning(f"Failed to create AuditLog: {e}")
+
+
+def notify_safely(notify, *args, **kwargs):
+    """Сповіщення — не привід зривати дію, тож помилку лише записуємо в журнал."""
+    try:
+        # Точка збереження: помилка запиту до БД не зіпсує транзакцію заявки
+        with transaction.atomic():
+            notify(*args, **kwargs)
+    except Exception:
+        logger.exception("Notification failed: %s", notify.__name__)
+
+
+def notify_comment(request, comment):
+    """Сповіщає іншу сторону про коментар до заявки."""
+    from ..services.notifications import notify_order_comment
+
+    def url(name):
+        return request.build_absolute_uri(reverse(name, args=[comment.order_id]))
+
+    notify_safely(
+        notify_order_comment,
+        comment,
+        manager_url=url("manager_order_detail"),
+        author_url=url("foreman_order_detail"),
+    )
 
 
 def enrich_transfers(queryset):

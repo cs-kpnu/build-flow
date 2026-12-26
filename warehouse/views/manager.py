@@ -1,15 +1,16 @@
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.db import transaction
-from django.db.models import Q, Count
+from django.db.models import Case, Count, IntegerField, Q, When
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
 
 # --- Models Import ---
-from ..models import Order, OrderComment, Material, Supplier, SupplierPrice
-from ..services import purchasing
+from ..models import Order, OrderComment, Supplier, SupplierPrice
+from ..services import inventory, purchasing
 from .utils import (
     log_audit,
+    notify_comment,
     get_allowed_warehouses,
     enforce_warehouse_access_or_404,
 )
@@ -43,10 +44,20 @@ def dashboard(request):
     )
 
     # Фільтрація списку останніх заявок
+    # Спершу нові заявки, з них термінові: саме вони чекають на менеджера
     recent_orders = (
         base_orders.select_related("warehouse", "created_by")
         .prefetch_related("items__material")
-        .order_by("-created_at")
+        .annotate(
+            waits=Case(
+                When(status="new", priority="critical", then=0),
+                When(status="new", priority="high", then=1),
+                When(status="new", then=2),
+                default=3,
+                output_field=IntegerField(),
+            )
+        )
+        .order_by("waits", "-created_at")
     )
 
     status = request.GET.get("status")
@@ -56,19 +67,13 @@ def dashboard(request):
     # Ліміт 10 для дашборду
     recent_orders = recent_orders[:10]
 
-    # Матеріали з низьким запасом (тільки по дозволених складах)
-    low_stock_materials = (
-        Material.objects.filter(
-            min_limit__gt=0, transactions__warehouse__in=allowed_warehouses
-        )
-        .distinct()
-        .order_by("-min_limit")[:5]
-    )
+    low_stock = inventory.low_stock_materials()
 
     context = {
         "stats": orders_stat,
         "recent_orders": recent_orders,
-        "low_stock_materials": low_stock_materials,
+        "low_stock_materials": low_stock[:5],
+        "low_stock_count": low_stock.count(),
         "unpriced_orders": purchasing.receipts_without_price()
         .filter(warehouse__in=allowed_warehouses)
         .values("order")
@@ -101,6 +106,7 @@ def order_detail(request, pk):
             comment.order = order
             comment.author = request.user
             comment.save()
+            notify_comment(request, comment)
             messages.success(request, "Коментар додано!")
             return redirect("manager_order_detail", pk=pk)
         else:
