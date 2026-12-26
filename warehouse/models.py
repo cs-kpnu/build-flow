@@ -174,8 +174,10 @@ class Material(models.Model):
             # Беремо приходи (IN) від закупівель. Прихід по переміщенню між складами
             # (transfer_group_id) — це той самий товар за поточною ціною, а не нова закупівля:
             # якщо його рахувати, вага старої ціни штучно зростає.
+            # Приходи з ціною 0 (наприклад, введення початкових залишків без ціни)
+            # теж не враховуємо: інакше вони тягнуть середню ціну вниз.
             in_txs = locked_material.transactions.filter(
-                transaction_type='IN', transfer_group_id__isnull=True
+                transaction_type='IN', transfer_group_id__isnull=True, price__gt=0
             )
 
             # Агрегуємо: sum(qty * price), sum(qty)

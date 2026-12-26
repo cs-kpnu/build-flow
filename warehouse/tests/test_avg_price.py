@@ -32,3 +32,15 @@ class AvgPriceIgnoresTransfersTests(BaseTestCase):
         inventory.create_incoming(self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal('20.00'))
         self.mat_cement.refresh_from_db()
         self.assertEqual(self.mat_cement.current_avg_price, Decimal('15.00'))
+
+
+class AvgPriceIgnoresZeroPriceTests(BaseTestCase):
+
+    def test_zero_price_incoming_does_not_lower_average(self):
+        inventory.create_incoming(self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal('10.00'))
+        # Початкові залишки без ціни
+        inventory.create_incoming(self.mat_cement, self.wh_site, 300, self.staff_user, price=Decimal('0'))
+        inventory.create_incoming(self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal('20.00'))
+        self.mat_cement.refresh_from_db()
+        # (100*10 + 100*20) / 200 = 15; з нульовим приходом було б 3000/500 = 6
+        self.assertEqual(self.mat_cement.current_avg_price, Decimal('15.00'))
