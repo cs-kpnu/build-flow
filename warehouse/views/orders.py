@@ -158,6 +158,12 @@ def edit_order(request, pk):
         else:
             return redirect('foreman_order_detail', pk=order.id)
 
+    # Прораб (не staff) може редагувати лише нову заявку: після погодження
+    # менеджером кількості та позиції змінює тільки менеджер.
+    if not request.user.is_staff and order.status != 'new':
+        messages.warning(request, "Редагувати можна лише нову заявку. Після погодження зміни вносить менеджер.")
+        return redirect('foreman_order_detail', pk=order.id)
+
     if request.method == 'POST':
         form = OrderForm(request.POST, request.FILES, instance=order, user=request.user)
         formset = OrderItemFormSet(request.POST, instance=order)
