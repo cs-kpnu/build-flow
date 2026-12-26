@@ -18,6 +18,7 @@ from .utils import (
     enforce_warehouse_access_or_404,
     get_allowed_warehouses,
 )
+from ..roles import can_view_reports
 from ..services import inventory
 
 # Імпортуємо виняток для обробки помилок залишків
@@ -179,6 +180,37 @@ def transaction_detail(request, pk):
 # ==============================================================================
 
 
+def _render_transaction_form(request, form, selected_type="OUT", selected_date=None):
+    """Форма операції. Прораб бачить у списку лише свої склади, також після помилки."""
+    form.fields["warehouse"].queryset = get_allowed_warehouses(request.user)
+    return render(
+        request,
+        "warehouse/transaction_form.html",
+        {
+            "form": form,
+            "selected_type": selected_type,
+            "selected_date": selected_date or timezone.localdate().isoformat(),
+        },
+    )
+
+
+def _requested_material(request):
+    """
+    Матеріал із посилання: ?material=<id> (кнопка «Списати», QR-етикетка)
+    або ?article=<артикул> (штрих-код). None, якщо не вказано або не знайдено.
+    """
+    material_id = request.GET.get("material", "")
+    article = request.GET.get("article", "").strip()
+    material = None
+    if material_id.isdecimal() and len(material_id) < 19:
+        material = Material.objects.filter(pk=int(material_id)).first()
+    elif article:
+        material = Material.objects.filter(article__iexact=article).first()
+    if material is None and (material_id or article):
+        messages.warning(request, "Матеріал із цього коду не знайдено. Оберіть його.")
+    return material
+
+
 @login_required
 def add_transaction(request):
     """
@@ -267,10 +299,6 @@ def add_transaction(request):
             except InsufficientStockError as e:
                 # Обробка помилки нестачі товару
                 messages.error(request, str(e))
-                # Повертаємо користувача на форму з даними
-                return render(
-                    request, "warehouse/transaction_form.html", {"form": form}
-                )
             except ValidationError as e:
                 messages.error(request, str(e))
             except Exception:
@@ -280,17 +308,28 @@ def add_transaction(request):
                 messages.error(
                     request, "Помилка при створенні транзакції. Спробуйте ще раз."
                 )
+        return _render_transaction_form(
+            request,
+            form,
+            selected_type=post_data.get("transaction_type"),
+            selected_date=post_data.get("date"),
+        )
     else:
         # GET request
+        # Ручний прихід робить менеджер, а прораб приймає товар за заявкою
+        if request.GET.get("type") == "IN" and not request.user.is_staff:
+            return redirect("foreman_receive")
+
         form = TransactionForm()
         # Передзаповнення з URL параметрів (наприклад, з QR-коду)
         t_type = request.GET.get("type")
 
-        if t_type:
-            form.fields["transaction_type"].initial = t_type
+        if t_type not in ("OUT", "LOSS", "IN"):
+            t_type = "OUT"
 
-        # Фільтруємо склади у формі (ТІЛЬКИ ДОЗВОЛЕНІ) - тільки для GET, для відображення у dropdown
-        form.fields["warehouse"].queryset = get_allowed_warehouses(request.user)
+        material = _requested_material(request)
+        if material:
+            form.fields["material"].initial = material.pk
 
         # Активний склад з сесії
         active_wh_id = request.session.get("active_warehouse_id")
@@ -299,7 +338,7 @@ def add_transaction(request):
             if get_allowed_warehouses(request.user).filter(pk=active_wh_id).exists():
                 form.fields["warehouse"].initial = active_wh_id
 
-    return render(request, "warehouse/transaction_form.html", {"form": form})
+    return _render_transaction_form(request, form, selected_type=t_type)
 
 
 # ==============================================================================
@@ -315,7 +354,11 @@ class TransferForm(forms.Form):
     target_warehouse = forms.ModelChoiceField(
         queryset=Warehouse.objects.none(), label="На склад"
     )
-    material = forms.ModelChoiceField(queryset=Material.objects.all(), label="Матеріал")
+    material = forms.ModelChoiceField(
+        queryset=Material.objects.order_by("name"),
+        label="Матеріал",
+        widget=forms.Select(attrs={"class": "tom-select"}),
+    )
 
     # DECIMAL UPDATE
     quantity = forms.DecimalField(
@@ -323,7 +366,7 @@ class TransferForm(forms.Form):
         max_digits=14,
         decimal_places=3,
         label="Кількість",
-        widget=forms.NumberInput(attrs={"step": "0.001"}),
+        widget=forms.NumberInput(attrs={"step": "0.001", "inputmode": "decimal"}),
     )
 
     date = forms.DateField(
@@ -334,6 +377,13 @@ class TransferForm(forms.Form):
     description = forms.CharField(
         widget=forms.Textarea(attrs={"rows": 2}), required=False, label="Коментар"
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, field in self.fields.items():
+            css = "form-select" if name.endswith("warehouse") else "form-control"
+            if name != "material":
+                field.widget.attrs["class"] = css
 
 
 @login_required
@@ -385,7 +435,10 @@ def add_transfer(request):
                         new_val=f"Transfer: {data['material']} {source}->{target}",
                     )
                     messages.success(request, "✅ Переміщення успішно виконано!")
-                    return redirect("transfer_journal")
+                    # Журнал переміщень прорабу закритий, тому він повертається на свій склад
+                    if can_view_reports(request.user):
+                        return redirect("transfer_journal")
+                    return redirect("foreman_storage")
 
                 except InsufficientStockError as e:
                     # Обробка помилки нестачі товару при переміщенні
@@ -416,7 +469,9 @@ def add_transfer(request):
                         request, "Помилка при переміщенні. Спробуйте ще раз."
                     )
     else:
-        form = TransferForm()
+        form = TransferForm(
+            initial={"source_warehouse": request.session.get("active_warehouse_id")}
+        )
         # Фільтруємо склади (ТІЛЬКИ ДОЗВОЛЕНІ)
         form.fields["source_warehouse"].queryset = allowed_whs
         form.fields["target_warehouse"].queryset = allowed_whs

@@ -184,7 +184,11 @@
             let unit = '';
             
             if (item) {
-                availableStr = String(item.qty); // Це Decimal-рядок з бекенду
+                // Decimal-рядок з бекенду без зайвих нулів: "25.000" -> "25"
+                availableStr = String(item.qty);
+                if (availableStr.includes('.')) {
+                    availableStr = availableStr.replace(/0+$/, '').replace(/\.$/, '').replace('.', ',');
+                }
                 unit = item.unit || '';
             }
 

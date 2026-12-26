@@ -114,6 +114,7 @@ urlpatterns = [
     # ПРОРАБ (FOREMAN)
     # ==============================================================================
     path("foreman/storage/", foreman.foreman_storage_view, name="foreman_storage"),
+    path("foreman/receive/", foreman.foreman_receive, name="foreman_receive"),
     path(
         "foreman/order/<int:pk>/",
         foreman.foreman_order_detail,

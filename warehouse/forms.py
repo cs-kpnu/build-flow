@@ -104,7 +104,9 @@ class TransactionForm(forms.ModelForm):
         max_digits=14,
         decimal_places=3,
         label="Кількість",
-        widget=forms.NumberInput(attrs={"step": "0.001", "class": "form-control"}),
+        widget=forms.NumberInput(
+            attrs={"step": "0.001", "class": "form-control", "inputmode": "decimal"}
+        ),
     )
 
     # Етап робіт для списання. Шаблон малює свій <select name="stage">, а без цього
@@ -215,6 +217,11 @@ class OrderForm(forms.ModelForm):
                 # Якщо у прораба немає призначених складів - порожній список
                 self.fields["warehouse"].queryset = Warehouse.objects.none()
 
+            # Один об'єкт обирати не треба
+            warehouses = list(self.fields["warehouse"].queryset[:2])
+            if len(warehouses) == 1 and not self.instance.pk:
+                self.initial["warehouse"] = warehouses[0].pk
+
     def clean_warehouse(self):
         """Явна перевірка доступу до складу (захист від IDOR через підміну POST-параметра)."""
         warehouse = self.cleaned_data.get("warehouse")
@@ -253,19 +260,40 @@ class OrderItemForm(forms.ModelForm):
         min_value=Decimal("0.001"),
         max_digits=14,
         decimal_places=3,
-        widget=forms.NumberInput(attrs={"step": "0.001", "class": "form-control"}),
+        widget=forms.NumberInput(
+            attrs={"step": "0.001", "class": "form-control", "inputmode": "decimal"}
+        ),
     )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Додаємо URL для AJAX пошуку матеріалів
         self.fields["material"].widget.attrs.update(
-            {"data-ajax-url": reverse("ajax_materials")}
+            {
+                "data-ajax-url": reverse("ajax_materials"),
+                "data-no-results": "Не знайдено. Напишіть назву в примітці",
+            }
         )
 
     class Meta:
         model = OrderItem
         fields = ["material", "quantity"]
+
+
+def order_is_empty(form, formset):
+    """
+    Заявка без матеріалів, примітки й фото нічого не каже менеджеру. Матеріалу може
+    не бути в каталозі, тому примітки або фото достатньо.
+    """
+    has_items = any(
+        f.cleaned_data.get("material") and not f.cleaned_data.get("DELETE")
+        for f in formset.forms
+    )
+    data = form.cleaned_data
+    return not (has_items or data.get("note", "").strip() or data.get("request_photo"))
+
+
+EMPTY_ORDER_ERROR = "Додайте матеріал або опишіть у примітці, що потрібно."
 
 
 # FormSet для редагування списку товарів у заявці

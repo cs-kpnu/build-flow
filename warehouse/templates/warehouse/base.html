@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="uk" data-bs-theme="light">
+<html lang="uk" {% block html_theme %}data-bs-theme="light"{% endblock %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -9,6 +9,8 @@
     <!-- Тема — застосовуємо до рендеру щоб уникнути мигання -->
     <script>
         (function () {
+            // Екрани прораба завжди темні (data-fixed-theme), решта — за вибором
+            if (document.documentElement.hasAttribute('data-fixed-theme')) return;
             var t = localStorage.getItem('budsklad-theme') || 'light';
             document.documentElement.setAttribute('data-bs-theme', t);
         })();
@@ -35,7 +37,7 @@
         /* --- САЙДБАР (Ліве меню) --- */
         #sidebar {
             width: 280px;
-            color: var(--bs-body-bg);
+            color: #fff;
             display: flex;
             flex-direction: column;
             position: fixed;
@@ -59,8 +61,11 @@
         @media (max-width: 991.98px) {
             #sidebar { transform: translateX(-100%); }
             #sidebar.show { transform: translateX(0); }
-            #content-wrapper { margin-left: 0 !important; }
-            .mobile-header { display: flex !important; }
+            /* Шапка закріплена, тому сторінка починається під нею */
+            #content-wrapper { margin-left: 0 !important; padding-top: 60px; }
+            .mobile-header { display: flex !important; height: 60px; }
+            #sidebar { top: 60px; }
+            html { scroll-padding-top: 70px; }
         }
 
         /* --- ОСНОВНИЙ КОНТЕНТ --- */
@@ -90,8 +95,9 @@
         /* Стилі для друку */
         @media print {
             #sidebar, .mobile-header, .no-print { display: none !important; }
-            #content-wrapper { margin: 0 !important; }
+            #content-wrapper { margin: 0 !important; padding-top: 0 !important; }
         }
+        [data-fixed-theme] #theme-toggle { display: none; }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
@@ -385,20 +391,32 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a href="{% url 'foreman_receive' %}" class="nav-link {% if route_name == 'foreman_receive' %}active{% endif %}">
+                            <i class="bi bi-box-arrow-in-down"></i> Прийняти поставку
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a href="{% url 'foreman_storage' %}" class="nav-link {% if route_name == 'foreman_storage' %}active{% endif %}">
                             <i class="bi bi-box2"></i> Мій Склад
                         </a>
                     </li>
                     <li class="nav-item">
                         <a href="{% url 'add_transaction' %}" class="nav-link {% if route_name == 'add_transaction' %}active{% endif %}">
-                            <i class="bi bi-qr-code-scan"></i> Рух / Списання
+                            <i class="bi bi-box-arrow-right"></i> Списати матеріал
                         </a>
                     </li>
+                    {% if sidebar_warehouses|length > 1 %}
+                    <li class="nav-item">
+                        <a href="{% url 'create_transfer' %}" class="nav-link {% if route_name == 'create_transfer' %}active{% endif %}">
+                            <i class="bi bi-arrow-left-right"></i> Перемістити
+                        </a>
+                    </li>
+                    {% endif %}
                     
                     <div class="sidebar-heading">Історія</div>
                     <li class="nav-item">
                         <a href="{% url 'delivery_history' %}" class="nav-link {% if route_name == 'delivery_history' %}active{% endif %}">
-                            <i class="bi bi-box-arrow-in-down"></i> Історія доставок
+                            <i class="bi bi-truck"></i> Історія доставок
                         </a>
                     </li>
                     <li class="nav-item">
@@ -498,6 +516,7 @@
 
         // Синхронізуємо іконку після завантаження DOM
         document.addEventListener('DOMContentLoaded', function () {
+            if (document.documentElement.hasAttribute('data-fixed-theme')) return;
             var saved = localStorage.getItem('budsklad-theme') || 'light';
             _applyTheme(saved);
         });
@@ -512,14 +531,7 @@
         // (крім тих, що всередині #empty-form - шаблон для динамічного formset)
         document.addEventListener("DOMContentLoaded", function() {
             document.querySelectorAll('.tom-select:not(#empty-form .tom-select)').forEach(function(el) {
-                new TomSelect(el, {
-                    create: false,
-                    sortField: {
-                        field: "text",
-                        direction: "asc"
-                    },
-                    placeholder: "Оберіть..."
-                });
+                window.initTomSelect(el);
             });
         });
 
@@ -530,7 +542,15 @@
             new TomSelect(el, {
                 create: false,
                 sortField: { field: "text", direction: "asc" },
-                placeholder: "Оберіть..."
+                placeholder: "Оберіть...",
+                render: {
+                    no_results: function() {
+                        const div = document.createElement('div');
+                        div.className = 'no-results';
+                        div.textContent = el.dataset.noResults || 'Нічого не знайдено';
+                        return div;
+                    }
+                }
             });
         };
     </script>

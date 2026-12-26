@@ -21,3 +21,16 @@ def abs_value(value):
         return abs(val)
     except (ValueError, TypeError, InvalidOperation):
         return 0
+
+
+@register.filter(name="qty")
+def qty(value):
+    """
+    Кількість без зайвих нулів: 25.000 → 25, 2.500 → 2,5.
+    Запис «25,000» легко прочитати як двадцять п'ять тисяч.
+    """
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return value
+    return f"{number.normalize():f}".replace(".", ",")
