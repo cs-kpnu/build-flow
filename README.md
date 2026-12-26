@@ -9,7 +9,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://postgresql.org)
 [![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?style=flat-square&logo=bootstrap&logoColor=white)](https://getbootstrap.com)
 [![Tests](https://img.shields.io/badge/Tests-302%20passed-brightgreen?style=flat-square)](#-тестування)
-[![License](https://img.shields.io/badge/License-Proprietary-red?style=flat-square)](LICENSE)
+![License](https://img.shields.io/badge/License-Proprietary-red?style=flat-square)
 
 Повний цикл від заявки на матеріали до їх списання на об'єкті —\
 без Excel-таблиць, без дзвінків, без втрат.
