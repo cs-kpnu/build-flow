@@ -1,6 +1,7 @@
 from django.shortcuts import redirect
 from django.contrib.auth.decorators import login_required
 
+
 @login_required
 def home(request):
     """
@@ -9,15 +10,16 @@ def home(request):
     """
     # Якщо менеджер або адмін (is_staff) - на дашборд менеджера
     if request.user.is_staff:
-        return redirect('manager_dashboard')
+        return redirect("manager_dashboard")
 
     # Логіст і фінансист мають власні стартові сторінки
     from ..roles import is_logistics, is_finance
+
     if is_logistics(request.user):
-        return redirect('logistics_monitor')
+        return redirect("logistics_monitor")
     if is_finance(request.user):
-        return redirect('reports_dashboard')
+        return redirect("reports_dashboard")
 
     # Інакше (прораб/звичайний користувач) - на основний дашборд (index)
     # index - це view general.index, який вже містить логіку для прораба
-    return redirect('index')
+    return redirect("index")

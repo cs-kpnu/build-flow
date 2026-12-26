@@ -9,6 +9,7 @@
 Налаштування NOTIFICATIONS_ASYNC=False вмикає синхронну відправку
 (зручно для тестів і налагодження).
 """
+
 import html
 import logging
 from concurrent.futures import ThreadPoolExecutor
@@ -19,30 +20,30 @@ from django.db import transaction
 from django.core.mail import send_mail
 from django.contrib.auth import get_user_model
 
-logger = logging.getLogger('warehouse')
+logger = logging.getLogger("warehouse")
 
 User = get_user_model()
 
 # Людиночитані назви статусів
 STATUS_LABELS = {
-    'new': 'Нова',
-    'rfq': 'Запит ціни (RFQ)',
-    'approved': 'Погоджено',
-    'purchasing': 'У закупівлі',
-    'transit': 'В дорозі',
-    'completed': 'Виконано / На складі',
-    'rejected': 'Відхилено',
+    "new": "Нова",
+    "rfq": "Запит ціни (RFQ)",
+    "approved": "Погоджено",
+    "purchasing": "У закупівлі",
+    "transit": "В дорозі",
+    "completed": "Виконано / На складі",
+    "rejected": "Відхилено",
 }
 
 # Емодзі для кожного статусу
 STATUS_EMOJI = {
-    'new': '🆕',
-    'rfq': '📋',
-    'approved': '✅',
-    'purchasing': '🛒',
-    'transit': '🚚',
-    'completed': '📦',
-    'rejected': '🚫',
+    "new": "🆕",
+    "rfq": "📋",
+    "approved": "✅",
+    "purchasing": "🛒",
+    "transit": "🚚",
+    "completed": "📦",
+    "rejected": "🚫",
 }
 
 
@@ -50,8 +51,8 @@ def _build_message(order, old_status, new_status, actor):
     """Формує текст повідомлення."""
     old_label = STATUS_LABELS.get(old_status, old_status)
     new_label = STATUS_LABELS.get(new_status, new_status)
-    emoji = STATUS_EMOJI.get(new_status, '🔔')
-    actor_name = (actor.get_full_name() or actor.username) if actor else 'Система'
+    emoji = STATUS_EMOJI.get(new_status, "🔔")
+    actor_name = (actor.get_full_name() or actor.username) if actor else "Система"
 
     subject = f"{emoji} Заявка #{order.id}: {old_label} → {new_label}"
 
@@ -89,7 +90,7 @@ def send_telegram_notification(chat_id, text):
     """Надсилає повідомлення через Telegram Bot API. Безпечно ковтає помилки."""
     if not chat_id:
         return
-    token = getattr(settings, 'TELEGRAM_BOT_TOKEN', None)
+    token = getattr(settings, "TELEGRAM_BOT_TOKEN", None)
     if not token:
         logger.debug("TELEGRAM_BOT_TOKEN not set — skipping Telegram notification.")
         return
@@ -101,7 +102,9 @@ def send_telegram_notification(chat_id, text):
             timeout=5,
         )
         if not resp.ok:
-            logger.warning("Telegram notification failed (chat_id=%s): %s", chat_id, resp.text)
+            logger.warning(
+                "Telegram notification failed (chat_id=%s): %s", chat_id, resp.text
+            )
     except Exception as exc:
         logger.warning("Telegram notification error (chat_id=%s): %s", chat_id, exc)
 
@@ -113,7 +116,9 @@ def _get_executor():
     """Один невеликий пул потоків на процес, створюється при першому виклику."""
     global _executor
     if _executor is None:
-        _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='notifications')
+        _executor = ThreadPoolExecutor(
+            max_workers=2, thread_name_prefix="notifications"
+        )
     return _executor
 
 
@@ -124,16 +129,16 @@ def _deliver(messages):
     """
     for kind, target, subject, text in messages:
         try:
-            if kind == 'email':
+            if kind == "email":
                 send_email_notification(target, subject, text)
-            elif kind == 'telegram':
+            elif kind == "telegram":
                 send_telegram_notification(target, text)
         except Exception as exc:  # pragma: no cover - захисна сітка
             logger.warning("Notification delivery failed (%s): %s", kind, exc)
 
 
 def _dispatch(messages):
-    if getattr(settings, 'NOTIFICATIONS_ASYNC', True):
+    if getattr(settings, "NOTIFICATIONS_ASYNC", True):
         _get_executor().submit(_deliver, messages)
     else:
         _deliver(messages)
@@ -167,13 +172,13 @@ def build_status_change_messages(order, old_status, new_status, actor=None):
     tg_text = f"<b>{html.escape(subject)}</b>\n\n{html.escape(body)}"
 
     messages = []
-    users = User.objects.filter(pk__in=recipients).select_related('profile')
+    users = User.objects.filter(pk__in=recipients).select_related("profile")
     for user in users:
         if user.email:
-            messages.append(('email', user.email, subject, body))
-        chat_id = getattr(getattr(user, 'profile', None), 'telegram_chat_id', None)
+            messages.append(("email", user.email, subject, body))
+        chat_id = getattr(getattr(user, "profile", None), "telegram_chat_id", None)
         if chat_id:
-            messages.append(('telegram', chat_id, subject, tg_text))
+            messages.append(("telegram", chat_id, subject, tg_text))
     return messages
 
 

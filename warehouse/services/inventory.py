@@ -5,10 +5,12 @@ from django.db.models import Sum, Q
 from django.utils import timezone
 from ..models import Transaction, Material, Order
 
+
 class InsufficientStockError(Exception):
     """
     Помилка: недостатньо товару на складі для виконання операції.
     """
+
     def __init__(self, warehouse, material, requested_qty, available_qty):
         self.warehouse = warehouse
         self.material = material
@@ -19,6 +21,7 @@ class InsufficientStockError(Exception):
             f"for material '{material.name}' on warehouse '{warehouse.name}'"
         )
         super().__init__(self.message)
+
 
 def assert_stock_available(warehouse, material, requested_qty, *, allow_zero=True):
     """
@@ -33,18 +36,21 @@ def assert_stock_available(warehouse, material, requested_qty, *, allow_zero=Tru
 
     # Розрахунок поточного залишку (IN - OUT - LOSS)
     # Фільтруємо транзакції, що відносяться до переміщень, через їх типи
-    aggregates = Transaction.objects.filter(warehouse=warehouse, material=material).aggregate(
-        total_in=Sum('quantity', filter=Q(transaction_type='IN')),
-        total_out=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
+    aggregates = Transaction.objects.filter(
+        warehouse=warehouse, material=material
+    ).aggregate(
+        total_in=Sum("quantity", filter=Q(transaction_type="IN")),
+        total_out=Sum("quantity", filter=Q(transaction_type__in=["OUT", "LOSS"])),
     )
 
-    total_in = aggregates['total_in'] or Decimal("0.000")
-    total_out = aggregates['total_out'] or Decimal("0.000")
+    total_in = aggregates["total_in"] or Decimal("0.000")
+    total_out = aggregates["total_out"] or Decimal("0.000")
 
     available_qty = total_in - total_out
 
     if requested_qty > available_qty:
         raise InsufficientStockError(warehouse, material, requested_qty, available_qty)
+
 
 def to_decimal(value, places=3):
     """
@@ -68,17 +74,29 @@ def to_decimal(value, places=3):
     except InvalidOperation:
         return Decimal("0")
 
+
 class InvalidQuantityError(ValueError):
     """Помилка: некоректна кількість (від'ємна або нульова)."""
+
     pass
 
 
 class InvalidPriceError(ValueError):
     """Помилка: некоректна ціна (від'ємна)."""
+
     pass
 
 
-def create_incoming(material, warehouse, quantity, user, price=None, description="", date=None, photo=None):
+def create_incoming(
+    material,
+    warehouse,
+    quantity,
+    user,
+    price=None,
+    description="",
+    date=None,
+    photo=None,
+):
     """
     Реєструє прихід матеріалу на склад (Закупівля / Введення залишків).
     Тип транзакції: IN.
@@ -98,11 +116,13 @@ def create_incoming(material, warehouse, quantity, user, price=None, description
         price_dec = to_decimal(price, places=2)
         # Валідація ціни
         if price_dec < 0:
-            raise InvalidPriceError(f"Ціна не може бути від'ємною, отримано: {price_dec}")
+            raise InvalidPriceError(
+                f"Ціна не може бути від'ємною, отримано: {price_dec}"
+            )
 
     # IN не вимагає перевірки залишків
     txn = Transaction.objects.create(
-        transaction_type='IN',
+        transaction_type="IN",
         material=material,
         warehouse=warehouse,
         quantity=qty_dec,
@@ -110,7 +130,7 @@ def create_incoming(material, warehouse, quantity, user, price=None, description
         created_by=user,
         description=description,
         date=date,
-        photo=photo
+        photo=photo,
     )
 
     if price_dec > 0:
@@ -118,7 +138,19 @@ def create_incoming(material, warehouse, quantity, user, price=None, description
 
     return txn
 
-def create_writeoff(material, warehouse, quantity, user, transaction_type='OUT', description="", date=None, stage=None, photo=None, reason=None):
+
+def create_writeoff(
+    material,
+    warehouse,
+    quantity,
+    user,
+    transaction_type="OUT",
+    description="",
+    date=None,
+    stage=None,
+    photo=None,
+    reason=None,
+):
     """
     Реєструє списання матеріалу (Витрата на роботи або Втрати).
     Тип транзакції: OUT або LOSS.
@@ -143,7 +175,7 @@ def create_writeoff(material, warehouse, quantity, user, transaction_type='OUT',
         price_dec = material.current_avg_price
 
         txn = Transaction.objects.create(
-            transaction_type=transaction_type, # 'OUT' або 'LOSS'
+            transaction_type=transaction_type,  # 'OUT' або 'LOSS'
             material=material,
             warehouse=warehouse,
             quantity=qty_dec,
@@ -152,13 +184,22 @@ def create_writeoff(material, warehouse, quantity, user, transaction_type='OUT',
             description=description,
             date=date,
             stage=stage,
-            photo=photo
+            photo=photo,
         )
 
     return txn
 
+
 @transaction.atomic
-def create_transfer(user, material, source_warehouse, target_warehouse, quantity, description="", date=None):
+def create_transfer(
+    user,
+    material,
+    source_warehouse,
+    target_warehouse,
+    quantity,
+    description="",
+    date=None,
+):
     """
     Переміщення між складами.
     Створює дві транзакції (OUT + IN) пов'язані одним transfer_group_id.
@@ -187,7 +228,7 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
 
     # 1. Списання з джерела (OUT)
     Transaction.objects.create(
-        transaction_type='OUT',
+        transaction_type="OUT",
         warehouse=source_warehouse,
         material=material,
         quantity=qty_dec,
@@ -195,12 +236,12 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
         created_by=user,
         date=date,
         description=f"Переміщення на {target_warehouse.name}. {description}",
-        transfer_group_id=group_id
+        transfer_group_id=group_id,
     )
 
     # 2. Прихід на призначення (IN)
     Transaction.objects.create(
-        transaction_type='IN',
+        transaction_type="IN",
         warehouse=target_warehouse,
         material=material,
         quantity=qty_dec,
@@ -208,10 +249,11 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
         created_by=user,
         date=date,
         description=f"Отримано з {source_warehouse.name}. {description}",
-        transfer_group_id=group_id
+        transfer_group_id=group_id,
     )
 
     return group_id
+
 
 @transaction.atomic
 def process_order_receipt(order, items_data, user, proof_photo=None, comment=""):
@@ -223,11 +265,12 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
     Це запобігає частковому прийому при помилці валідації.
     """
     import logging
-    logger = logging.getLogger('warehouse')
+
+    logger = logging.getLogger("warehouse")
 
     # Блокуємо рядок заявки щоб уникнути дублювання при паралельних запитах
     order = Order.objects.select_for_update().get(pk=order.pk)
-    if order.status == 'completed':
+    if order.status == "completed":
         raise ValueError(f"Заявку #{order.pk} вже прийнято.")
 
     transfer_group_id = None
@@ -238,16 +281,20 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
     validated_items = []
 
     # select_related щоб уникнути N lazy-load запитів до material у циклі
-    for item in order.items.select_related('material').all():
+    for item in order.items.select_related("material").all():
         qty_raw = items_data.get(item.id) or items_data.get(str(item.id))
 
         if qty_raw is None:
-            logger.debug(f"process_order_receipt: позиція #{item.id} відсутня в items_data, пропускаємо")
+            logger.debug(
+                f"process_order_receipt: позиція #{item.id} відсутня в items_data, пропускаємо"
+            )
             continue
 
         qty_dec = to_decimal(qty_raw, places=3)
         if qty_dec <= 0:
-            logger.debug(f"process_order_receipt: позиція #{item.id} має нульову кількість, пропускаємо")
+            logger.debug(
+                f"process_order_receipt: позиція #{item.id} має нульову кількість, пропускаємо"
+            )
             continue
 
         # Якщо це переміщення, перевіряємо залишки на джерелі
@@ -262,11 +309,13 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
             if item.supplier_price is not None:
                 price_dec = item.supplier_price
 
-        validated_items.append({
-            'item': item,
-            'qty_dec': qty_dec,
-            'price_dec': price_dec,
-        })
+        validated_items.append(
+            {
+                "item": item,
+                "qty_dec": qty_dec,
+                "price_dec": price_dec,
+            }
+        )
 
     if not validated_items:
         raise ValueError("Жодну позицію не прийнято. Перевірте введені кількості.")
@@ -277,38 +326,23 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
     materials_to_update_price = set()
 
     # Готуємо списки для bulk-операцій
-    items_to_update = []    # OrderItem.quantity_fact
-    txns_to_create = []     # Transaction objects
+    items_to_update = []  # OrderItem.quantity_fact
+    txns_to_create = []  # Transaction objects
 
     for vi in validated_items:
-        item = vi['item']
-        qty_dec = vi['qty_dec']
-        price_dec = vi['price_dec']
+        item = vi["item"]
+        qty_dec = vi["qty_dec"]
+        price_dec = vi["price_dec"]
 
         # Накопичуємо зміни quantity_fact
         item.quantity_fact = qty_dec
         items_to_update.append(item)
 
         # IN-транзакція на цільовий склад
-        txns_to_create.append(Transaction(
-            transaction_type='IN',
-            warehouse=order.warehouse,
-            material=item.material,
-            quantity=qty_dec,
-            price=price_dec,
-            created_by=user,
-            order=order,
-            date=today,
-            transfer_group_id=transfer_group_id,
-            photo=proof_photo,
-            description=description,
-        ))
-
-        # OUT-транзакція з джерела (для переміщень)
-        if order.source_warehouse and transfer_group_id:
-            txns_to_create.append(Transaction(
-                transaction_type='OUT',
-                warehouse=order.source_warehouse,
+        txns_to_create.append(
+            Transaction(
+                transaction_type="IN",
+                warehouse=order.warehouse,
                 material=item.material,
                 quantity=qty_dec,
                 price=price_dec,
@@ -316,15 +350,35 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
                 order=order,
                 date=today,
                 transfer_group_id=transfer_group_id,
-                description=f"Переміщення по заявці #{order.id} на {order.warehouse.name}",
-            ))
+                photo=proof_photo,
+                description=description,
+            )
+        )
+
+        # OUT-транзакція з джерела (для переміщень)
+        if order.source_warehouse and transfer_group_id:
+            txns_to_create.append(
+                Transaction(
+                    transaction_type="OUT",
+                    warehouse=order.source_warehouse,
+                    material=item.material,
+                    quantity=qty_dec,
+                    price=price_dec,
+                    created_by=user,
+                    order=order,
+                    date=today,
+                    transfer_group_id=transfer_group_id,
+                    description=f"Переміщення по заявці #{order.id} на {order.warehouse.name}",
+                )
+            )
 
         if not order.source_warehouse and price_dec > 0:
             materials_to_update_price.add(item.material)
 
     # 1 UPDATE замість N UPDATE-ів
     from warehouse.models import OrderItem
-    OrderItem.objects.bulk_update(items_to_update, ['quantity_fact'])
+
+    OrderItem.objects.bulk_update(items_to_update, ["quantity_fact"])
 
     # 1 INSERT замість N INSERT-ів
     created_transactions = Transaction.objects.bulk_create(txns_to_create)
@@ -334,25 +388,27 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
         material.update_material_avg_price()
 
     # === ФАЗА 3: Оновлення статусу заявки ===
-    order.status = 'completed'
+    order.status = "completed"
     order._actor = user
 
-    if proof_photo and hasattr(order, 'proof_photo'):
+    if proof_photo and hasattr(order, "proof_photo"):
         try:
             order.proof_photo = proof_photo
             order.save()
         except (IOError, OSError) as e:
             # Логуємо помилку збереження фото, але зберігаємо статус
             logger.warning(f"Failed to save proof_photo for order #{order.id}: {e}")
-            order.save(update_fields=['status'])
+            order.save(update_fields=["status"])
     else:
-        order.save(update_fields=['status'])
+        order.save(update_fields=["status"])
 
     return created_transactions
+
 
 # ==============================================================================
 # КОШИК: видалення та відновлення транзакцій без порушення залишків
 # ==============================================================================
+
 
 def _related_transactions(txn, manager):
     """Транзакція разом з парною половиною переміщення (якщо це переміщення)."""
@@ -376,7 +432,7 @@ def _balance_delta(txns, sign):
     changes = {}
     for t in txns:
         key = (t.warehouse, t.material)
-        effect = t.quantity if t.transaction_type == 'IN' else -t.quantity
+        effect = t.quantity if t.transaction_type == "IN" else -t.quantity
         changes[key] = changes.get(key, Decimal("0")) + sign * effect
     return changes
 
@@ -403,7 +459,9 @@ def restore_transaction(txn):
     якщо на складі вже немає стільки товару.
     """
     Material.objects.select_for_update().get(pk=txn.material_id)
-    txns = [t for t in _related_transactions(txn, Transaction.all_objects) if t.is_deleted]
+    txns = [
+        t for t in _related_transactions(txn, Transaction.all_objects) if t.is_deleted
+    ]
     _check_balance_after(_balance_delta(txns, +1))
     for t in txns:
         t.restore()

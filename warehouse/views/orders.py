@@ -10,20 +10,27 @@ import datetime
 from django.http import JsonResponse, HttpResponse
 import logging
 
-logger = logging.getLogger('warehouse')
+logger = logging.getLogger("warehouse")
 
 from ..models import Order, Transaction
 from ..forms import OrderForm, OrderItemFormSet, validate_image_file
 from ..services import inventory
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
-from .utils import log_audit, check_access, capture_order_snapshot, compute_order_diff, restrict_warehouses_qs
+from .utils import (
+    log_audit,
+    check_access,
+    capture_order_snapshot,
+    compute_order_diff,
+    restrict_warehouses_qs,
+)
 from ..decorators import rate_limit, staff_required, logistics_access_required
 from ..roles import can_ship
 
 # ==============================================================================
 # СПИСОК ЗАЯВОК (ORDER LIST)
 # ==============================================================================
+
 
 def _parse_date(value):
     """Безпечно парсить дату з GET-параметра. Повертає None при помилці."""
@@ -42,65 +49,89 @@ def order_list(request):
     Відображає всі заявки, відсортовані від найновіших.
     """
     # Оптимізація: завантажуємо пов'язані об'єкти (склад, автор) та товари (items + матеріали)
-    orders = Order.objects.select_related('warehouse', 'created_by', 'source_warehouse') \
-                          .prefetch_related('items__material') \
-                          .order_by('-created_at')
+    orders = (
+        Order.objects.select_related("warehouse", "created_by", "source_warehouse")
+        .prefetch_related("items__material")
+        .order_by("-created_at")
+    )
     # Не-staff бачить лише заявки своїх складів (як в інших списках)
     orders = restrict_warehouses_qs(orders, request.user)
 
     # Фільтрація по статусу
-    status = request.GET.get('status')
+    status = request.GET.get("status")
     if status:
         orders = orders.filter(status=status)
 
     # Фільтрація по датах
     # Некоректна дата в GET більше не дає 500, а просто ігнорується
-    date_from = _parse_date(request.GET.get('date_from'))
-    date_to = _parse_date(request.GET.get('date_to'))
+    date_from = _parse_date(request.GET.get("date_from"))
+    date_to = _parse_date(request.GET.get("date_to"))
     if date_from:
         orders = orders.filter(created_at__date__gte=date_from)
     if date_to:
         orders = orders.filter(created_at__date__lte=date_to)
 
     # EXPORT TO EXCEL
-    if request.GET.get('export') == 'excel':
-        headers = ['ID', 'Дата', 'Тип', 'Об\'єкт', 'Статус', 'Пріоритет', 'Автор', 'Позицій', 'Сума (грн)']
+    if request.GET.get("export") == "excel":
+        headers = [
+            "ID",
+            "Дата",
+            "Тип",
+            "Об'єкт",
+            "Статус",
+            "Пріоритет",
+            "Автор",
+            "Позицій",
+            "Сума (грн)",
+        ]
         rows = []
         for order in orders:
             order_type = "Переміщення" if order.source_warehouse else "Закупівля"
-            total_sum = sum(item.quantity * (item.material.current_avg_price or 0) for item in order.items.all())
-            rows.append([
-                order.id,
-                order.created_at.strftime('%d.%m.%Y'),
-                order_type,
-                order.warehouse.name,
-                order.get_status_display(),
-                order.get_priority_display(),
-                order.created_by.get_full_name() if order.created_by else "—",
-                len(order.items.all()),
-                float(total_sum),
-            ])
+            total_sum = sum(
+                item.quantity * (item.material.current_avg_price or 0)
+                for item in order.items.all()
+            )
+            rows.append(
+                [
+                    order.id,
+                    order.created_at.strftime("%d.%m.%Y"),
+                    order_type,
+                    order.warehouse.name,
+                    order.get_status_display(),
+                    order.get_priority_display(),
+                    order.created_by.get_full_name() if order.created_by else "—",
+                    len(order.items.all()),
+                    float(total_sum),
+                ]
+            )
         filename = f"Orders_{timezone.now().strftime('%Y-%m-%d')}.xlsx"
-        return create_excel_response(headers, rows, filename, sheet_title="Журнал заявок")
+        return create_excel_response(
+            headers, rows, filename, sheet_title="Журнал заявок"
+        )
 
-    return render(request, 'warehouse/order_list.html', {
-        'orders': orders,
-        'f_status': status,
-        'f_date_from': date_from,
-        'f_date_to': date_to
-    })
+    return render(
+        request,
+        "warehouse/order_list.html",
+        {
+            "orders": orders,
+            "f_status": status,
+            "f_date_from": date_from,
+            "f_date_to": date_to,
+        },
+    )
 
 
 # ==============================================================================
 # СТВОРЕННЯ ТА РЕДАГУВАННЯ (CREATE / EDIT)
 # ==============================================================================
 
+
 @login_required
 def create_order(request):
     """
     Створення нової заявки.
     """
-    if request.method == 'POST':
+    if request.method == "POST":
         form = OrderForm(request.POST, request.FILES, user=request.user)
         formset = OrderItemFormSet(request.POST)
 
@@ -114,27 +145,30 @@ def create_order(request):
                     formset.instance = order
                     formset.save()
 
-                    log_audit(request, 'CREATE', order, new_val="Створено заявку")
+                    log_audit(request, "CREATE", order, new_val="Створено заявку")
                     messages.success(request, f"Заявку #{order.id} успішно створено!")
 
                     if request.user.is_staff:
-                        return redirect('manager_order_detail', pk=order.id)
+                        return redirect("manager_order_detail", pk=order.id)
                     else:
-                        return redirect('foreman_order_detail', pk=order.id)
+                        return redirect("foreman_order_detail", pk=order.id)
             except (ValidationError, ValueError) as e:
                 messages.error(request, f"Помилка валідації: {e}")
             except Exception:
                 logger.exception(f"Order creation failed for user {request.user.id}")
-                messages.error(request, "Помилка при створенні заявки. Спробуйте ще раз.")
+                messages.error(
+                    request, "Помилка при створенні заявки. Спробуйте ще раз."
+                )
     else:
         form = OrderForm(user=request.user)
         formset = OrderItemFormSet()
 
-    return render(request, 'warehouse/create_order.html', {
-        'form': form,
-        'formset': formset,
-        'edit_mode': False
-    })
+    return render(
+        request,
+        "warehouse/create_order.html",
+        {"form": form, "formset": formset, "edit_mode": False},
+    )
+
 
 @login_required
 def edit_order(request, pk):
@@ -148,21 +182,26 @@ def edit_order(request, pk):
         return HttpResponse("⛔ Немає доступу до редагування цієї заявки", status=403)
 
     # Заборона редагування завершених заявок (опціонально)
-    if order.status in ['completed', 'rejected']:
-        messages.warning(request, "Цю заявку вже не можна редагувати, оскільки вона закрита.")
+    if order.status in ["completed", "rejected"]:
+        messages.warning(
+            request, "Цю заявку вже не можна редагувати, оскільки вона закрита."
+        )
         # Редірект на перегляд
         if request.user.is_staff:
-            return redirect('manager_order_detail', pk=order.id)
+            return redirect("manager_order_detail", pk=order.id)
         else:
-            return redirect('foreman_order_detail', pk=order.id)
+            return redirect("foreman_order_detail", pk=order.id)
 
     # Прораб (не staff) може редагувати лише нову заявку: після погодження
     # менеджером кількості та позиції змінює тільки менеджер.
-    if not request.user.is_staff and order.status != 'new':
-        messages.warning(request, "Редагувати можна лише нову заявку. Після погодження зміни вносить менеджер.")
-        return redirect('foreman_order_detail', pk=order.id)
+    if not request.user.is_staff and order.status != "new":
+        messages.warning(
+            request,
+            "Редагувати можна лише нову заявку. Після погодження зміни вносить менеджер.",
+        )
+        return redirect("foreman_order_detail", pk=order.id)
 
-    if request.method == 'POST':
+    if request.method == "POST":
         form = OrderForm(request.POST, request.FILES, instance=order, user=request.user)
         formset = OrderItemFormSet(request.POST, instance=order)
 
@@ -174,29 +213,36 @@ def edit_order(request, pk):
                     formset.save()
                     changed = compute_order_diff(old_snapshot, order)
 
-                    log_audit(request, 'UPDATE', order,
-                              new_val="Редаговано заявку",
-                              changed_fields=changed or None)
+                    log_audit(
+                        request,
+                        "UPDATE",
+                        order,
+                        new_val="Редаговано заявку",
+                        changed_fields=changed or None,
+                    )
                     messages.success(request, f"Заявку #{order.id} успішно оновлено!")
 
                     if request.user.is_staff:
-                        return redirect('manager_order_detail', pk=order.id)
+                        return redirect("manager_order_detail", pk=order.id)
                     else:
-                        return redirect('foreman_order_detail', pk=order.id)
+                        return redirect("foreman_order_detail", pk=order.id)
             except (ValidationError, ValueError) as e:
                 messages.error(request, f"Помилка валідації: {e}")
             except Exception:
-                logger.exception(f"Order edit failed for order {order.id}, user {request.user.id}")
+                logger.exception(
+                    f"Order edit failed for order {order.id}, user {request.user.id}"
+                )
                 messages.error(request, "Помилка при збереженні. Спробуйте ще раз.")
     else:
         form = OrderForm(instance=order, user=request.user)
         formset = OrderItemFormSet(instance=order)
 
-    return render(request, 'warehouse/create_order.html', {
-        'form': form,
-        'formset': formset,
-        'edit_mode': True
-    })
+    return render(
+        request,
+        "warehouse/create_order.html",
+        {"form": form, "formset": formset, "edit_mode": True},
+    )
+
 
 @login_required
 @require_POST
@@ -209,40 +255,49 @@ def delete_order(request, pk):
     if not request.user.is_staff and order.created_by != request.user:
         return HttpResponse("⛔ Немає доступу", status=403)
 
-    if order.status not in ('new', 'rejected'):
-        messages.error(request, "До кошика можна перемістити лише нову або відхилену заявку.")
+    if order.status not in ("new", "rejected"):
+        messages.error(
+            request, "До кошика можна перемістити лише нову або відхилену заявку."
+        )
     else:
-        log_audit(request, 'DELETE', order, old_val=f"Order #{order.id} moved to trash")
+        log_audit(request, "DELETE", order, old_val=f"Order #{order.id} moved to trash")
         order.delete()  # soft delete
         messages.success(request, f"Заявку #{order.id} переміщено до кошика.")
 
     if request.user.is_staff:
-        return redirect('manager_dashboard')
-    return redirect('index')
+        return redirect("manager_dashboard")
+    return redirect("index")
 
 
 # ==============================================================================
 # ЛОГІСТИКА
 # ==============================================================================
 
+
 @logistics_access_required
 def logistics_monitor(request):
     """
     Монітор логіста: заявки в статусі 'purchasing' (треба везти) та 'transit' (їдуть).
     """
-    purchasing_orders = Order.objects.filter(status='purchasing') \
-        .select_related('warehouse', 'created_by') \
-        .prefetch_related('items__material') \
-        .order_by('expected_date')
-    transit_orders = Order.objects.filter(status='transit') \
-        .select_related('warehouse', 'created_by') \
-        .prefetch_related('items__material') \
-        .order_by('expected_date')
+    purchasing_orders = (
+        Order.objects.filter(status="purchasing")
+        .select_related("warehouse", "created_by")
+        .prefetch_related("items__material")
+        .order_by("expected_date")
+    )
+    transit_orders = (
+        Order.objects.filter(status="transit")
+        .select_related("warehouse", "created_by")
+        .prefetch_related("items__material")
+        .order_by("expected_date")
+    )
 
-    return render(request, 'warehouse/logistics.html', {
-        'purchasing_orders': purchasing_orders,
-        'transit_orders': transit_orders
-    })
+    return render(
+        request,
+        "warehouse/logistics.html",
+        {"purchasing_orders": purchasing_orders, "transit_orders": transit_orders},
+    )
+
 
 @logistics_access_required
 def mark_order_shipped(request, pk):
@@ -251,33 +306,45 @@ def mark_order_shipped(request, pk):
     """
     order = get_object_or_404(Order, pk=pk)
 
-    if request.method == 'POST':
+    if request.method == "POST":
         # Відправити можна лише заявку в закупівлі. Інакше, наприклад, вже
         # прийняту заявку можна було б повернути в 'transit' і прийняти вдруге.
-        if order.status != 'purchasing':
-            messages.error(request, f"Заявку #{order.id} не можна відправити — статус: {order.get_status_display()}.")
-            return redirect('logistics_monitor')
+        if order.status != "purchasing":
+            messages.error(
+                request,
+                f"Заявку #{order.id} не можна відправити — статус: {order.get_status_display()}.",
+            )
+            return redirect("logistics_monitor")
 
         # Тут можна обробити дані водія/авто з форми
-        driver_phone = request.POST.get('driver_phone')
-        vehicle_number = request.POST.get('vehicle_number')
+        driver_phone = request.POST.get("driver_phone")
+        vehicle_number = request.POST.get("vehicle_number")
 
         # Можна зберегти це в примітку
         note_add = f"\n[Логістика] Водій: {driver_phone}, Авто: {vehicle_number}"
         order.note += note_add
 
         old_status = order.get_status_display()
-        order.status = 'transit'
+        order.status = "transit"
         order._actor = request.user
         order.save()
 
-        log_audit(request, 'ORDER_STATUS', order,
-                  changed_fields={'status': {
-                      'old': old_status, 'new': order.get_status_display(), 'label': 'Статус',
-                  }})
+        log_audit(
+            request,
+            "ORDER_STATUS",
+            order,
+            changed_fields={
+                "status": {
+                    "old": old_status,
+                    "new": order.get_status_display(),
+                    "label": "Статус",
+                }
+            },
+        )
         messages.success(request, f"Заявку #{order.id} відправлено (Transit).")
 
-    return redirect('logistics_monitor')
+    return redirect("logistics_monitor")
+
 
 @login_required
 def confirm_receipt(request, pk):
@@ -287,9 +354,10 @@ def confirm_receipt(request, pk):
     POST — викликає сервіс inventory.process_order_receipt і редіректить.
     """
     order = get_object_or_404(
-        Order.objects.select_related('warehouse', 'source_warehouse')
-                     .prefetch_related('items__material'),
-        pk=pk
+        Order.objects.select_related("warehouse", "source_warehouse").prefetch_related(
+            "items__material"
+        ),
+        pk=pk,
     )
 
     # Перевірка доступу до складу
@@ -297,24 +365,27 @@ def confirm_receipt(request, pk):
         return HttpResponse("Немає доступу до складу цієї заявки", status=403)
 
     # Прийом можливий лише коли товар в дорозі або ще не відправлений (purchasing)
-    if order.status not in ('transit', 'purchasing', 'approved'):
-        messages.warning(request, f"Заявку #{order.id} не можна прийняти — статус: {order.get_status_display()}.")
+    if order.status not in ("transit", "purchasing", "approved"):
+        messages.warning(
+            request,
+            f"Заявку #{order.id} не можна прийняти — статус: {order.get_status_display()}.",
+        )
         if request.user.is_staff:
-            return redirect('manager_order_detail', pk=order.id)
-        return redirect('foreman_order_detail', pk=order.id)
+            return redirect("manager_order_detail", pk=order.id)
+        return redirect("foreman_order_detail", pk=order.id)
 
-    if request.method == 'POST':
+    if request.method == "POST":
         # Перевіряємо, що item_id належить саме цій заявці (захист від IDOR)
-        valid_item_ids = set(str(i) for i in order.items.values_list('id', flat=True))
+        valid_item_ids = set(str(i) for i in order.items.values_list("id", flat=True))
         items_data = {}
         for key, value in request.POST.items():
-            if key.startswith('item_qty_'):
-                item_id = key.split('_')[-1]
+            if key.startswith("item_qty_"):
+                item_id = key.split("_")[-1]
                 if item_id in valid_item_ids:
                     items_data[item_id] = value
 
-        proof_photo = request.FILES.get('proof_photo')
-        comment = request.POST.get('comment', '')
+        proof_photo = request.FILES.get("proof_photo")
+        comment = request.POST.get("comment", "")
 
         # Фото ТТН перевіряємо так само, як у формах: розмір, розширення і що це справді зображення.
         # Без цього через прийом можна було завантажити довільний файл (наприклад .html) у media.
@@ -323,67 +394,77 @@ def confirm_receipt(request, pk):
                 validate_image_file(proof_photo)
             except ValidationError as e:
                 messages.error(request, f"Фото не прийнято: {' '.join(e.messages)}")
-                return render(request, 'warehouse/confirm_receipt.html', {'order': order})
+                return render(
+                    request, "warehouse/confirm_receipt.html", {"order": order}
+                )
 
         try:
-            inventory.process_order_receipt(order, items_data, request.user, proof_photo, comment)
-            log_audit(request, 'ORDER_RECEIVED', order, new_val="Items added to stock")
+            inventory.process_order_receipt(
+                order, items_data, request.user, proof_photo, comment
+            )
+            log_audit(request, "ORDER_RECEIVED", order, new_val="Items added to stock")
             messages.success(request, f"Заявку #{order.id} успішно прийнято на склад!")
             if request.user.is_staff:
-                return redirect('manager_order_detail', pk=order.id)
-            return redirect('foreman_order_detail', pk=order.id)
+                return redirect("manager_order_detail", pk=order.id)
+            return redirect("foreman_order_detail", pk=order.id)
 
         except InsufficientStockError as e:
             messages.error(request, f"Недостатньо товару на складі: {e.material.name}")
         except (ValidationError, ValueError) as e:
             messages.error(request, f"Помилка валідації: {e}")
         except Exception:
-            logger.exception(f"Order receipt failed for order {order.id}, user {request.user.id}")
+            logger.exception(
+                f"Order receipt failed for order {order.id}, user {request.user.id}"
+            )
             messages.error(request, "Помилка при прийомі товару. Спробуйте ще раз.")
 
     # GET або POST з помилкою — показуємо форму
-    return render(request, 'warehouse/confirm_receipt.html', {'order': order})
+    return render(request, "warehouse/confirm_receipt.html", {"order": order})
 
 
 # ==============================================================================
 # AJAX & UTILS
 # ==============================================================================
 
+
 @login_required
-@rate_limit(requests_per_minute=30, key_prefix='ajax_order_dup')
+@rate_limit(requests_per_minute=30, key_prefix="ajax_order_dup")
 def check_order_duplicates(request):
     """
     AJAX: Перевіряє, чи не створювали схожу заявку на цей склад недавно.
     """
     try:
-        wh_id = int(request.GET.get('warehouse', ''))
+        wh_id = int(request.GET.get("warehouse", ""))
     except (TypeError, ValueError):
-        return JsonResponse({'exists': False})
+        return JsonResponse({"exists": False})
     # Не показуємо заявки складів, до яких користувач не має доступу
     if not check_access(request.user, wh_id):
-        return JsonResponse({'exists': False})
+        return JsonResponse({"exists": False})
 
     # Шукаємо заявки за останні 3 дні
     three_days_ago = timezone.now() - timezone.timedelta(days=3)
-    recent_orders = Order.objects.filter(
-        warehouse_id=wh_id,
-        created_at__gte=three_days_ago
-    ).exclude(status__in=['completed', 'rejected', 'draft']) \
-     .prefetch_related('items__material') \
-     .order_by('-created_at')
+    recent_orders = (
+        Order.objects.filter(warehouse_id=wh_id, created_at__gte=three_days_ago)
+        .exclude(status__in=["completed", "rejected", "draft"])
+        .prefetch_related("items__material")
+        .order_by("-created_at")
+    )
 
     if recent_orders.exists():
         data = []
         for o in recent_orders:
             items_str = ", ".join([i.material.name for i in o.items.all()[:3]])
-            data.append({
-                'id': o.id,
-                'date': o.created_at.strftime("%d.%m %H:%M"),
-                'items': items_str
-            })
-        return JsonResponse({'exists': True, 'orders': data})
+            data.append(
+                {
+                    "id": o.id,
+                    "date": o.created_at.strftime("%d.%m %H:%M"),
+                    "items": items_str,
+                }
+            )
+        return JsonResponse({"exists": True, "orders": data})
 
-    return JsonResponse({'exists': False})
+    return JsonResponse({"exists": False})
+
 
 @login_required
 def print_order_pdf(request, pk):
@@ -391,16 +472,17 @@ def print_order_pdf(request, pk):
     Генерація сторінки для друку заявки.
     """
     order = get_object_or_404(
-        Order.objects.select_related('warehouse', 'created_by')
-                     .prefetch_related('items__material'),
-        pk=pk
+        Order.objects.select_related("warehouse", "created_by").prefetch_related(
+            "items__material"
+        ),
+        pk=pk,
     )
     # Перевірка доступу
     # Друк: менеджер, логіст (для відправки) або користувач складу заявки
     if not can_ship(request.user) and not check_access(request.user, order.warehouse):
         return HttpResponse("⛔ Немає доступу", status=403)
 
-    return render(request, 'warehouse/print_order.html', {'order': order})
+    return render(request, "warehouse/print_order.html", {"order": order})
 
 
 @login_required
@@ -413,16 +495,21 @@ def print_order_qr_labels(request, pk):
     # Друк: менеджер, логіст (для відправки) або користувач складу заявки
     if not can_ship(request.user) and not check_access(request.user, order.warehouse):
         return HttpResponse("⛔ Немає доступу", status=403)
-    items = order.items.select_related('material').all()
-    return render(request, 'warehouse/print_order_qr_labels.html', {
-        'order': order,
-        'items': items,
-    })
+    items = order.items.select_related("material").all()
+    return render(
+        request,
+        "warehouse/print_order_qr_labels.html",
+        {
+            "order": order,
+            "items": items,
+        },
+    )
 
 
 # ==============================================================================
 # КОШИК (SOFT-DELETE TRASH)
 # ==============================================================================
+
 
 @staff_required
 def trash_view(request):
@@ -431,22 +518,24 @@ def trash_view(request):
     Доступний тільки для персоналу (is_staff).
     """
     deleted_orders = (
-        Order.all_objects
-        .filter(is_deleted=True)
-        .select_related('created_by', 'warehouse')
-        .order_by('-deleted_at')
+        Order.all_objects.filter(is_deleted=True)
+        .select_related("created_by", "warehouse")
+        .order_by("-deleted_at")
     )
     deleted_transactions = (
-        Transaction.all_objects
-        .filter(is_deleted=True)
-        .select_related('material', 'warehouse', 'created_by')
-        .order_by('-deleted_at')
+        Transaction.all_objects.filter(is_deleted=True)
+        .select_related("material", "warehouse", "created_by")
+        .order_by("-deleted_at")
     )
-    return render(request, 'warehouse/trash.html', {
-        'deleted_orders': deleted_orders,
-        'deleted_transactions': deleted_transactions,
-        'page_title': 'Кошик',
-    })
+    return render(
+        request,
+        "warehouse/trash.html",
+        {
+            "deleted_orders": deleted_orders,
+            "deleted_transactions": deleted_transactions,
+            "page_title": "Кошик",
+        },
+    )
 
 
 @staff_required
@@ -456,11 +545,13 @@ def restore_order(request, pk):
     order = Order.all_objects.filter(pk=pk, is_deleted=True).first()
     if not order:
         messages.error(request, "Заявку не знайдено в кошику.")
-        return redirect('trash')
+        return redirect("trash")
     order.restore()
-    log_audit(request, 'UPDATE', order, new_val=f"Order #{order.id} restored from trash")
+    log_audit(
+        request, "UPDATE", order, new_val=f"Order #{order.id} restored from trash"
+    )
     messages.success(request, f"Заявку #{order.id} відновлено.")
-    return redirect('trash')
+    return redirect("trash")
 
 
 @staff_required
@@ -469,13 +560,15 @@ def delete_order_permanent(request, pk):
     order = Order.all_objects.filter(pk=pk, is_deleted=True).first()
     if not order:
         messages.error(request, "Заявку не знайдено в кошику.")
-        return redirect('trash')
-    if request.method == 'POST':
+        return redirect("trash")
+    if request.method == "POST":
         order_id = order.id
-        log_audit(request, 'DELETE', order, old_val=f"Order #{order.id} permanently deleted")
+        log_audit(
+            request, "DELETE", order, old_val=f"Order #{order.id} permanently deleted"
+        )
         order.hard_delete()
         messages.success(request, f"Заявку #{order_id} остаточно видалено.")
-    return redirect('trash')
+    return redirect("trash")
 
 
 @staff_required
@@ -489,18 +582,20 @@ def delete_transaction(request, pk):
         messages.error(
             request,
             f"Транзакцію #{txn.id} не можна видалити: товар уже витрачено "
-            f"(залишок {e.available_qty} {e.material.unit} на «{e.warehouse.name}»)."
+            f"(залишок {e.available_qty} {e.material.unit} на «{e.warehouse.name}»).",
         )
     else:
         ids = ", ".join(f"#{t.id}" for t in moved)
-        log_audit(request, 'DELETE', txn, old_val=f"Transaction(s) {ids} moved to trash")
+        log_audit(
+            request, "DELETE", txn, old_val=f"Transaction(s) {ids} moved to trash"
+        )
         messages.success(request, f"Транзакції {ids} переміщено до кошика.")
-    next_url = request.POST.get('next')
+    next_url = request.POST.get("next")
     if next_url and url_has_allowed_host_and_scheme(
         next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     ):
         return redirect(next_url)
-    return redirect('index')
+    return redirect("index")
 
 
 @staff_required
@@ -510,20 +605,22 @@ def restore_transaction(request, pk):
     txn = Transaction.all_objects.filter(pk=pk, is_deleted=True).first()
     if not txn:
         messages.error(request, "Транзакцію не знайдено в кошику.")
-        return redirect('trash')
+        return redirect("trash")
     try:
         restored = inventory.restore_transaction(txn)
     except InsufficientStockError as e:
         messages.error(
             request,
             f"Транзакцію #{txn.id} не можна відновити: на «{e.warehouse.name}» залишилось "
-            f"лише {e.available_qty} {e.material.unit}."
+            f"лише {e.available_qty} {e.material.unit}.",
         )
-        return redirect('trash')
+        return redirect("trash")
     ids = ", ".join(f"#{t.id}" for t in restored)
-    log_audit(request, 'UPDATE', txn, new_val=f"Transaction(s) {ids} restored from trash")
+    log_audit(
+        request, "UPDATE", txn, new_val=f"Transaction(s) {ids} restored from trash"
+    )
     messages.success(request, f"Транзакції {ids} відновлено.")
-    return redirect('trash')
+    return redirect("trash")
 
 
 @staff_required
@@ -532,10 +629,12 @@ def delete_transaction_permanent(request, pk):
     txn = Transaction.all_objects.filter(pk=pk, is_deleted=True).first()
     if not txn:
         messages.error(request, "Транзакцію не знайдено в кошику.")
-        return redirect('trash')
-    if request.method == 'POST':
+        return redirect("trash")
+    if request.method == "POST":
         txn_id = txn.id
-        log_audit(request, 'DELETE', txn, old_val=f"Transaction #{txn.id} permanently deleted")
+        log_audit(
+            request, "DELETE", txn, old_val=f"Transaction #{txn.id} permanently deleted"
+        )
         txn.hard_delete()
         messages.success(request, f"Транзакцію #{txn_id} остаточно видалено.")
-    return redirect('trash')
+    return redirect("trash")

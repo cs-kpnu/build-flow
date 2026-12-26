@@ -5,6 +5,7 @@
     pip install playwright && python -m playwright install chromium
     python scripts/take_screenshots.py [папка]   # за замовчуванням docs/screenshots
 """
+
 import sys
 from pathlib import Path
 
@@ -47,7 +48,9 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
 
-        ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="uk-UA")
+        ctx = browser.new_context(
+            viewport={"width": 1440, "height": 900}, locale="uk-UA"
+        )
         page = ctx.new_page()
         page.goto(f"{BASE}/accounts/login/")
         page.wait_for_load_state("networkidle")
@@ -63,8 +66,13 @@ def main():
         ctx.close()
 
         # Мобільний вигляд прораба
-        mctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
-                                   is_mobile=True, has_touch=True, locale="uk-UA")
+        mctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            device_scale_factor=2,
+            is_mobile=True,
+            has_touch=True,
+            locale="uk-UA",
+        )
         mpage = mctx.new_page()
         login(mpage, FOREMAN)
         mpage.goto(f"{BASE}/foreman/storage/")
@@ -72,7 +80,7 @@ def main():
         mpage.wait_for_timeout(800)
         mpage.screenshot(path=str(OUT / "08_mobile_foreman.png"))
         if "--debug-overflow" in sys.argv:
-            wide = mpage.evaluate('''() => {
+            wide = mpage.evaluate("""() => {
                 const vw = document.documentElement.clientWidth, out = [];
                 for (const el of document.querySelectorAll('body *')) {
                     const r = el.getBoundingClientRect();
@@ -80,7 +88,7 @@ def main():
                         el.tagName + '#' + el.id + '.' + String(el.className).slice(0, 60) + ' w=' + Math.round(r.width) + ' right=' + Math.round(r.right));
                 }
                 return [vw, document.documentElement.scrollWidth, out.slice(0, 25)];
-            }''')
+            }""")
             print("OVERFLOW", wide)
         mctx.close()
         browser.close()

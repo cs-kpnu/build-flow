@@ -7,6 +7,7 @@ Tests for warehouse/views/utils.py:
   - ajax_materials() AJAX endpoint
   - check_access()
 """
+
 import json
 from decimal import Decimal
 from django.test import RequestFactory
@@ -60,9 +61,13 @@ class RestrictWarehousesQsTests(BaseTestCase):
     def test_custom_warehouse_field(self):
         """Works with Order model using warehouse field."""
         order = self.make_order(warehouse=self.wh_main)
-        Order.objects.create(warehouse=self.wh_other, status='new', created_by=self.staff_user)
+        Order.objects.create(
+            warehouse=self.wh_other, status="new", created_by=self.staff_user
+        )
         qs = Order.objects.all()
-        filtered = restrict_warehouses_qs(qs, self.foreman_user, warehouse_field='warehouse')
+        filtered = restrict_warehouses_qs(
+            qs, self.foreman_user, warehouse_field="warehouse"
+        )
         # Only orders on wh_main
         for order in filtered:
             self.assertEqual(order.warehouse, self.wh_main)
@@ -88,8 +93,8 @@ class GetMultiWarehouseBalanceTests(BaseTestCase):
         result = get_multi_warehouse_balance([self.wh_main, self.wh_site])
         self.assertIn(self.wh_main.id, result)
         self.assertIn(self.wh_site.id, result)
-        self.assertEqual(result[self.wh_main.id][self.mat_cement], Decimal('10.000'))
-        self.assertEqual(result[self.wh_site.id][self.mat_cement], Decimal('20.000'))
+        self.assertEqual(result[self.wh_main.id][self.mat_cement], Decimal("10.000"))
+        self.assertEqual(result[self.wh_site.id][self.mat_cement], Decimal("20.000"))
 
     def test_empty_warehouse_list_returns_empty_dict(self):
         result = get_multi_warehouse_balance([])
@@ -131,8 +136,8 @@ class GetStockJsonTests(BaseTestCase):
     def test_json_contains_items_dict(self):
         result = json.loads(get_stock_json(self.staff_user))
         for _wh_id, wh_data in result.items():
-            self.assertIn('name', wh_data)
-            self.assertIn('items', wh_data)
+            self.assertIn("name", wh_data)
+            self.assertIn("items", wh_data)
 
 
 class LogAuditTests(BaseTestCase):
@@ -140,40 +145,44 @@ class LogAuditTests(BaseTestCase):
 
     def test_creates_audit_log_entry(self):
         self.login_staff()
-        self.client.get(reverse('manager_dashboard'))
+        self.client.get(reverse("manager_dashboard"))
         # Manually call log_audit via a POST to add_transaction (which internally calls it)
         # Instead, directly call log_audit with a fake request
         factory = RequestFactory()
-        request = factory.get('/', REMOTE_ADDR='127.0.0.1')
+        request = factory.get("/", REMOTE_ADDR="127.0.0.1")
         request.user = self.staff_user
 
         initial_count = AuditLog.objects.count()
-        log_audit(request, 'CREATE')
+        log_audit(request, "CREATE")
         self.assertGreater(AuditLog.objects.count(), initial_count)
 
     def test_does_not_raise_on_none_request(self):
         try:
-            log_audit(None, 'CREATE')
+            log_audit(None, "CREATE")
         except Exception as e:
             self.fail(f"log_audit(None, 'CREATE') raised: {e}")
 
     def test_extracts_ip_from_x_forwarded_for(self):
         factory = RequestFactory()
-        request = factory.get('/', HTTP_X_FORWARDED_FOR='1.2.3.4, 5.6.7.8')
+        request = factory.get("/", HTTP_X_FORWARDED_FOR="1.2.3.4, 5.6.7.8")
         request.user = self.staff_user
-        log_audit(request, 'CREATE')
-        entry = AuditLog.objects.filter(user=self.staff_user, action_type='CREATE').last()
+        log_audit(request, "CREATE")
+        entry = AuditLog.objects.filter(
+            user=self.staff_user, action_type="CREATE"
+        ).last()
         self.assertIsNotNone(entry)
-        self.assertEqual(entry.ip_address, '1.2.3.4')
+        self.assertEqual(entry.ip_address, "1.2.3.4")
 
     def test_uses_remote_addr_when_no_forwarded_for(self):
         factory = RequestFactory()
-        request = factory.get('/', REMOTE_ADDR='9.9.9.9')
+        request = factory.get("/", REMOTE_ADDR="9.9.9.9")
         request.user = self.staff_user
-        log_audit(request, 'UPDATE')
-        entry = AuditLog.objects.filter(user=self.staff_user, action_type='UPDATE').last()
+        log_audit(request, "UPDATE")
+        entry = AuditLog.objects.filter(
+            user=self.staff_user, action_type="UPDATE"
+        ).last()
         self.assertIsNotNone(entry)
-        self.assertEqual(entry.ip_address, '9.9.9.9')
+        self.assertEqual(entry.ip_address, "9.9.9.9")
 
 
 class CheckAccessTests(BaseTestCase):
@@ -203,7 +212,7 @@ class AjaxMaterialsEndpointTests(BaseTestCase):
 
     def setUp(self):
         super().setUp()
-        self.url = reverse('ajax_materials')
+        self.url = reverse("ajax_materials")
 
     def test_requires_login(self):
         resp = self.client.get(self.url)
@@ -214,33 +223,33 @@ class AjaxMaterialsEndpointTests(BaseTestCase):
         resp = self.client.get(self.url)
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
-        self.assertIn('items', data)
-        self.assertGreater(len(data['items']), 0)
+        self.assertIn("items", data)
+        self.assertGreater(len(data["items"]), 0)
 
     def test_search_filters_by_name(self):
         self.login_foreman()
-        resp = self.client.get(self.url, {'q': 'Cement'})
+        resp = self.client.get(self.url, {"q": "Cement"})
         data = resp.json()
-        names = [item['name'] for item in data['items']]
-        self.assertIn('Cement', names)
-        self.assertNotIn('Brick', names)
+        names = [item["name"] for item in data["items"]]
+        self.assertIn("Cement", names)
+        self.assertNotIn("Brick", names)
 
     def test_search_by_article(self):
         self.login_foreman()
-        resp = self.client.get(self.url, {'q': 'CEM'})
+        resp = self.client.get(self.url, {"q": "CEM"})
         data = resp.json()
-        names = [item['name'] for item in data['items']]
-        self.assertIn('Cement', names)
+        names = [item["name"] for item in data["items"]]
+        self.assertIn("Cement", names)
 
     def test_empty_query_returns_all(self):
         self.login_foreman()
         resp = self.client.get(self.url)
         data = resp.json()
-        self.assertGreaterEqual(len(data['items']), 2)
+        self.assertGreaterEqual(len(data["items"]), 2)
 
     def test_term_param_also_works(self):
         self.login_foreman()
-        resp = self.client.get(self.url, {'term': 'Brick'})
+        resp = self.client.get(self.url, {"term": "Brick"})
         data = resp.json()
-        names = [item['name'] for item in data['items']]
-        self.assertIn('Brick', names)
+        names = [item["name"] for item in data["items"]]
+        self.assertIn("Brick", names)

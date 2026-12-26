@@ -12,10 +12,11 @@
   wh_ids_user:{pk}    — список pk складів для конкретного юзера
   mat_select          — список (id, name, unit, article) для autocomplete
 """
+
 import logging
 from django.core.cache import cache
 
-logger = logging.getLogger('warehouse')
+logger = logging.getLogger("warehouse")
 
 TIMEOUT = 300  # 5 хвилин
 
@@ -23,17 +24,18 @@ TIMEOUT = 300  # 5 хвилин
 # СКЛАДИ                                                                       #
 # --------------------------------------------------------------------------- #
 
-_KEY_WH_ALL = 'wh_all_ids'
-_KEY_WH_USER = 'wh_ids_user:{pk}'
+_KEY_WH_ALL = "wh_all_ids"
+_KEY_WH_USER = "wh_ids_user:{pk}"
 
 
 def get_all_warehouse_ids():
     """Повертає list[int] pk усіх складів. Кешує на TIMEOUT."""
     from warehouse.models import Warehouse
+
     cached = cache.get(_KEY_WH_ALL)
     if cached is not None:
         return cached
-    ids = list(Warehouse.objects.values_list('pk', flat=True))
+    ids = list(Warehouse.objects.values_list("pk", flat=True))
     cache.set(_KEY_WH_ALL, ids, TIMEOUT)
     return ids
 
@@ -55,8 +57,8 @@ def get_user_warehouse_ids(user):
     if cached is not None:
         return cached
 
-    if hasattr(user, 'profile') and hasattr(user.profile, 'warehouses'):
-        ids = list(user.profile.warehouses.values_list('pk', flat=True))
+    if hasattr(user, "profile") and hasattr(user.profile, "warehouses"):
+        ids = list(user.profile.warehouses.values_list("pk", flat=True))
     else:
         ids = []
 
@@ -80,7 +82,7 @@ def invalidate_warehouse_cache(user_pk=None):
         _bump_wh_version()
 
 
-_KEY_WH_VERSION = 'wh_cache_version'
+_KEY_WH_VERSION = "wh_cache_version"
 
 
 def _bump_wh_version():
@@ -103,7 +105,7 @@ def get_wh_cache_version():
 # МАТЕРІАЛИ (для autocomplete / Select-ів)                                    #
 # --------------------------------------------------------------------------- #
 
-_KEY_MAT_SELECT = 'mat_select'
+_KEY_MAT_SELECT = "mat_select"
 
 
 def get_materials_for_select():
@@ -113,12 +115,13 @@ def get_materials_for_select():
     Кешується на TIMEOUT.
     """
     from warehouse.models import Material
+
     cached = cache.get(_KEY_MAT_SELECT)
     if cached is not None:
         return cached
 
     data = list(
-        Material.objects.order_by('name').values('id', 'name', 'unit', 'article')
+        Material.objects.order_by("name").values("id", "name", "unit", "article")
     )
     cache.set(_KEY_MAT_SELECT, data, TIMEOUT)
     return data

@@ -10,6 +10,7 @@ CSPMiddleware — додає заголовок Content-Security-Policy до в�
 - Суворі обмеження на object-src, base-uri, frame-ancestors.
 - Налаштовується через settings.CSP_* змінні.
 """
+
 from django.conf import settings
 
 
@@ -22,21 +23,23 @@ _CDNS = [
 
 # Побудова директив
 _SCRIPT_CDNS = " ".join(f"https://{d}" for d in _CDNS if d != "api.qrserver.com")
-_STYLE_CDNS = " ".join(f"https://{d}" for d in _CDNS if d not in ("api.qrserver.com", "unpkg.com"))
+_STYLE_CDNS = " ".join(
+    f"https://{d}" for d in _CDNS if d not in ("api.qrserver.com", "unpkg.com")
+)
 _IMG_CDNS = " ".join(f"https://{d}" for d in _CDNS)
 
 _DEFAULT_DIRECTIVES = {
-    "default-src":   "'self'",
-    "script-src":    f"'self' 'unsafe-inline' {_SCRIPT_CDNS}",
-    "style-src":     f"'self' 'unsafe-inline' {_STYLE_CDNS}",
-    "img-src":       f"'self' data: blob: {_IMG_CDNS}",
-    "font-src":      f"'self' {_STYLE_CDNS}",
-    "connect-src":   "'self'",
-    "frame-src":     "'none'",
+    "default-src": "'self'",
+    "script-src": f"'self' 'unsafe-inline' {_SCRIPT_CDNS}",
+    "style-src": f"'self' 'unsafe-inline' {_STYLE_CDNS}",
+    "img-src": f"'self' data: blob: {_IMG_CDNS}",
+    "font-src": f"'self' {_STYLE_CDNS}",
+    "connect-src": "'self'",
+    "frame-src": "'none'",
     "frame-ancestors": "'none'",
-    "object-src":    "'none'",
-    "base-uri":      "'self'",
-    "form-action":   "'self'",
+    "object-src": "'none'",
+    "base-uri": "'self'",
+    "form-action": "'self'",
 }
 
 
@@ -58,19 +61,20 @@ class CSPMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
-        report_only = getattr(settings, 'CSP_REPORT_ONLY', False)
+        report_only = getattr(settings, "CSP_REPORT_ONLY", False)
         self.header_name = (
-            'Content-Security-Policy-Report-Only' if report_only
-            else 'Content-Security-Policy'
+            "Content-Security-Policy-Report-Only"
+            if report_only
+            else "Content-Security-Policy"
         )
         # Дозволяє розширити директиви з settings.py без зміни middleware
-        extra = getattr(settings, 'CSP_EXTRA', {})
+        extra = getattr(settings, "CSP_EXTRA", {})
         directives = {**_DEFAULT_DIRECTIVES, **extra}
         self.policy = _build_policy(directives)
 
     def __call__(self, request):
         response = self.get_response(request)
-        content_type = response.get('Content-Type', '')
-        if 'text/html' in content_type:
+        content_type = response.get("Content-Type", "")
+        if "text/html" in content_type:
             response.setdefault(self.header_name, self.policy)
         return response

@@ -10,6 +10,7 @@ from decimal import Decimal
 # 1. ДОСТУП ТА БЕЗПЕКА
 # ==============================================================================
 
+
 def get_allowed_warehouses(user):
     """
     Повертає QuerySet складів, до яких користувач має доступ.
@@ -20,7 +21,8 @@ def get_allowed_warehouses(user):
         return Warehouse.objects.none()
     return Warehouse.objects.filter(pk__in=ids)
 
-def restrict_warehouses_qs(qs, user, warehouse_field='warehouse'):
+
+def restrict_warehouses_qs(qs, user, warehouse_field="warehouse"):
     """
     Фільтрує QuerySet, залишаючи тільки записи, що стосуються дозволених складів.
     - qs: Початковий QuerySet (Transaction, Order, тощо).
@@ -37,6 +39,7 @@ def restrict_warehouses_qs(qs, user, warehouse_field='warehouse'):
 
     return qs.filter(**filter_kwargs)
 
+
 def enforce_warehouse_access_or_404(user, warehouse):
     """
     Перевіряє доступ користувача до конкретного складу.
@@ -52,17 +55,20 @@ def enforce_warehouse_access_or_404(user, warehouse):
     if not allowed.filter(pk=warehouse.pk).exists():
         raise Http404("Склад не знайдено або доступ заборонено.")
 
+
 def report_warehouses(user):
     """Склади для звітів: усі для менеджера й фінансиста, інакше лише свої."""
     from ..roles import can_view_reports
+
     if can_view_reports(user):
         return Warehouse.objects.all()
     return get_allowed_warehouses(user)
 
 
-def restrict_report_qs(qs, user, warehouse_field='warehouse'):
+def restrict_report_qs(qs, user, warehouse_field="warehouse"):
     """Як restrict_warehouses_qs, але фінансист у звітах бачить усі склади."""
     from ..roles import can_view_reports
+
     if can_view_reports(user):
         return qs
     return restrict_warehouses_qs(qs, user, warehouse_field)
@@ -71,6 +77,7 @@ def restrict_report_qs(qs, user, warehouse_field='warehouse'):
 def enforce_report_access_or_404(user, warehouse):
     """Перевірка доступу до складу в звіті (фінансист бачить усі)."""
     from ..roles import can_view_reports
+
     if can_view_reports(user):
         return
     enforce_warehouse_access_or_404(user, warehouse)
@@ -83,6 +90,7 @@ def get_user_warehouses(user):
     """
     return get_allowed_warehouses(user)
 
+
 def check_access(user, warehouse):
     """
     Перевіряє, чи має користувач доступ до конкретного складу (об'єкт або ID).
@@ -91,13 +99,15 @@ def check_access(user, warehouse):
     if user.is_superuser or user.is_staff:
         return True
 
-    wh_id = warehouse.id if hasattr(warehouse, 'id') else warehouse
+    wh_id = warehouse.id if hasattr(warehouse, "id") else warehouse
     allowed_ids = get_user_warehouse_ids(user)
     return wh_id in allowed_ids
+
 
 # ==============================================================================
 # 2. HELPER FUNCTIONS
 # ==============================================================================
+
 
 def work_writeoffs_qs(qs):
     """
@@ -109,13 +119,14 @@ def work_writeoffs_qs(qs):
     - LOSS (Бій/Втрата)
     """
     return qs.filter(
-        transaction_type__in=['OUT', 'LOSS'],
-        transfer_group_id__isnull=True
+        transaction_type__in=["OUT", "LOSS"], transfer_group_id__isnull=True
     )
+
 
 # ==============================================================================
 # 3. ЛОГІКА БАЛАНСУ ТА СКЛАДУ
 # ==============================================================================
+
 
 def get_warehouse_balance(warehouse):
     """
@@ -126,9 +137,13 @@ def get_warehouse_balance(warehouse):
     Використовує in_bulk для оптимізації запитів до БД.
     """
     # 1. Агрегація по material_id
-    qs = Transaction.objects.filter(warehouse=warehouse).values('material').annotate(
-        total_in=Sum('quantity', filter=Q(transaction_type='IN')),
-        total_out=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
+    qs = (
+        Transaction.objects.filter(warehouse=warehouse)
+        .values("material")
+        .annotate(
+            total_in=Sum("quantity", filter=Q(transaction_type="IN")),
+            total_out=Sum("quantity", filter=Q(transaction_type__in=["OUT", "LOSS"])),
+        )
     )
 
     # 2. Збираємо проміжні дані {material_id: qty}
@@ -136,13 +151,13 @@ def get_warehouse_balance(warehouse):
     material_ids = []
 
     for item in qs:
-        in_qty = item['total_in'] or Decimal("0.000")
-        out_qty = item['total_out'] or Decimal("0.000")
+        in_qty = item["total_in"] or Decimal("0.000")
+        out_qty = item["total_out"] or Decimal("0.000")
 
         # Розрахунок залишку (Decimal)
         current_stock = in_qty - out_qty
 
-        mat_id = item['material']
+        mat_id = item["material"]
         temp_balance[mat_id] = current_stock
         material_ids.append(mat_id)
 
@@ -158,6 +173,7 @@ def get_warehouse_balance(warehouse):
 
     return balance
 
+
 def get_multi_warehouse_balance(warehouses):
     """
     Батч-версія get_warehouse_balance для кількох складів.
@@ -168,23 +184,28 @@ def get_multi_warehouse_balance(warehouses):
     if not wh_list:
         return {}
 
-    qs = Transaction.objects.filter(
-        warehouse__in=wh_list,
-        transaction_type__in=['IN', 'OUT', 'LOSS']
-    ).values('warehouse_id', 'material_id').annotate(
-        total_in=Sum('quantity', filter=Q(transaction_type='IN')),
-        total_out=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
+    qs = (
+        Transaction.objects.filter(
+            warehouse__in=wh_list, transaction_type__in=["IN", "OUT", "LOSS"]
+        )
+        .values("warehouse_id", "material_id")
+        .annotate(
+            total_in=Sum("quantity", filter=Q(transaction_type="IN")),
+            total_out=Sum("quantity", filter=Q(transaction_type__in=["OUT", "LOSS"])),
+        )
     )
 
-    material_ids = {row['material_id'] for row in qs}
+    material_ids = {row["material_id"] for row in qs}
     materials_map = Material.objects.filter(id__in=material_ids).in_bulk()
 
     result = {wh.id: {} for wh in wh_list}
     for row in qs:
-        mat = materials_map.get(row['material_id'])
+        mat = materials_map.get(row["material_id"])
         if mat:
-            qty = (row['total_in'] or Decimal("0.000")) - (row['total_out'] or Decimal("0.000"))
-            result[row['warehouse_id']][mat] = qty
+            qty = (row["total_in"] or Decimal("0.000")) - (
+                row["total_out"] or Decimal("0.000")
+            )
+            result[row["warehouse_id"]][mat] = qty
 
     return result
 
@@ -202,18 +223,22 @@ def get_stage_fact_map(limits):
     material_ids = {lim.material_id for lim in limits}
     stage_wh = {lim.stage_id: lim.stage.warehouse_id for lim in limits}
 
-    rows = Transaction.objects.filter(
-        transaction_type='OUT',
-        stage_id__in=stage_ids,
-        material_id__in=material_ids,
-    ).values('stage_id', 'material_id', 'warehouse_id').annotate(s=Sum('quantity'))
+    rows = (
+        Transaction.objects.filter(
+            transaction_type="OUT",
+            stage_id__in=stage_ids,
+            material_id__in=material_ids,
+        )
+        .values("stage_id", "material_id", "warehouse_id")
+        .annotate(s=Sum("quantity"))
+    )
 
     result = {}
     for row in rows:
-        if stage_wh.get(row['stage_id']) != row['warehouse_id']:
+        if stage_wh.get(row["stage_id"]) != row["warehouse_id"]:
             continue
-        key = (row['stage_id'], row['material_id'])
-        result[key] = result.get(key, Decimal("0.000")) + (row['s'] or Decimal("0.000"))
+        key = (row["stage_id"], row["material_id"])
+        result[key] = result.get(key, Decimal("0.000")) + (row["s"] or Decimal("0.000"))
     return result
 
 
@@ -237,16 +262,15 @@ def get_stock_json(user=None):
     for wh in wh_list:
         balance_map = multi_balance.get(wh.id, {})
         items_dict = {mat.id: str(qty) for mat, qty in balance_map.items()}
-        data[wh.id] = {
-            'name': wh.name,
-            'items': items_dict
-        }
+        data[wh.id] = {"name": wh.name, "items": items_dict}
 
     return json.dumps(data)
+
 
 # ==============================================================================
 # 4. АУДИТ ТА ЖУРНАЛИ
 # ==============================================================================
+
 
 def capture_order_snapshot(order):
     """
@@ -254,27 +278,27 @@ def capture_order_snapshot(order):
     Повертає dict {field: display_value} для подальшого порівняння.
     """
     return {
-        'status':        (order.status, order.get_status_display()),
-        'priority':      (order.priority, order.get_priority_display()),
-        'note':          (order.note, order.note),
-        'expected_date': (
+        "status": (order.status, order.get_status_display()),
+        "priority": (order.priority, order.get_priority_display()),
+        "note": (order.note, order.note),
+        "expected_date": (
             str(order.expected_date) if order.expected_date else None,
-            order.expected_date.strftime('%d.%m.%Y') if order.expected_date else '—',
+            order.expected_date.strftime("%d.%m.%Y") if order.expected_date else "—",
         ),
-        'warehouse_id':  (
+        "warehouse_id": (
             order.warehouse_id,
-            str(order.warehouse) if order.warehouse_id else '—',
+            str(order.warehouse) if order.warehouse_id else "—",
         ),
     }
 
 
 # Мітки полів Order для відображення в журналі
 ORDER_FIELD_LABELS = {
-    'status':        'Статус',
-    'priority':      'Пріоритет',
-    'note':          'Примітка',
-    'expected_date': 'Очікувана дата',
-    'warehouse_id':  'Склад',
+    "status": "Статус",
+    "priority": "Пріоритет",
+    "note": "Примітка",
+    "expected_date": "Очікувана дата",
+    "warehouse_id": "Склад",
 }
 
 
@@ -291,15 +315,21 @@ def compute_order_diff(old_snapshot, new_order):
         new_raw, new_display = new_snapshot[field]
         if str(old_raw) != str(new_raw):
             changed[field] = {
-                'old': old_display,
-                'new': new_display,
-                'label': ORDER_FIELD_LABELS.get(field, field),
+                "old": old_display,
+                "new": new_display,
+                "label": ORDER_FIELD_LABELS.get(field, field),
             }
     return changed
 
 
-def log_audit(request, action_type, affected_object=None, old_val=None, new_val=None,
-              changed_fields=None):
+def log_audit(
+    request,
+    action_type,
+    affected_object=None,
+    old_val=None,
+    new_val=None,
+    changed_fields=None,
+):
     """
     Записує дію в журнал аудиту (AuditLog).
     changed_fields: dict {field: {old, new, label}} для поле-рівневого логування.
@@ -310,47 +340,49 @@ def log_audit(request, action_type, affected_object=None, old_val=None, new_val=
 
     if request:
         # 1. User extraction (fail-safe)
-        req_user = getattr(request, 'user', None)
-        if req_user and getattr(req_user, 'is_authenticated', False):
+        req_user = getattr(request, "user", None)
+        if req_user and getattr(req_user, "is_authenticated", False):
             user = req_user
 
         # 2. IP extraction (fail-safe)
-        meta = getattr(request, 'META', {}) or {}
+        meta = getattr(request, "META", {}) or {}
 
-        x_forwarded_for = meta.get('HTTP_X_FORWARDED_FOR')
+        x_forwarded_for = meta.get("HTTP_X_FORWARDED_FOR")
         if x_forwarded_for:
             # Беремо перший IP зі списку проксі
-            ip = x_forwarded_for.split(',')[0].strip()
+            ip = x_forwarded_for.split(",")[0].strip()
         else:
-            ip = meta.get('REMOTE_ADDR')
+            ip = meta.get("REMOTE_ADDR")
 
     # 3. Smart creation: pass only allowed fields
     import logging
-    logger = logging.getLogger('warehouse')
+
+    logger = logging.getLogger("warehouse")
 
     try:
         allowed_fields = {f.name for f in AuditLog._meta.fields}
     except (AttributeError, TypeError) as e:
         logger.debug(f"Could not get AuditLog fields: {e}")
-        allowed_fields = {'user', 'action_type', 'old_value', 'new_value', 'ip_address'}
+        allowed_fields = {"user", "action_type", "old_value", "new_value", "ip_address"}
 
     audit_kwargs = {
-        'user': user,
-        'action_type': action_type,
-        'old_value': str(old_val) if old_val is not None else None,
-        'new_value': str(new_val) if new_val is not None else None,
-        'ip_address': ip,
+        "user": user,
+        "action_type": action_type,
+        "old_value": str(old_val) if old_val is not None else None,
+        "new_value": str(new_val) if new_val is not None else None,
+        "ip_address": ip,
     }
 
-    if 'changed_fields' in allowed_fields and changed_fields:
-        audit_kwargs['changed_fields'] = changed_fields
+    if "changed_fields" in allowed_fields and changed_fields:
+        audit_kwargs["changed_fields"] = changed_fields
 
-    if 'content_type' in allowed_fields and affected_object is not None:
+    if "content_type" in allowed_fields and affected_object is not None:
         from django.contrib.contenttypes.models import ContentType
+
         try:
             ct = ContentType.objects.get_for_model(affected_object)
-            audit_kwargs['content_type'] = ct
-            audit_kwargs['object_id'] = affected_object.pk
+            audit_kwargs["content_type"] = ct
+            audit_kwargs["object_id"] = affected_object.pk
         except Exception:
             pass
 
@@ -360,6 +392,7 @@ def log_audit(request, action_type, affected_object=None, old_val=None, new_val=
         # Не блокуємо основну операцію через помилку логування
         logger.warning(f"Failed to create AuditLog: {e}")
 
+
 def enrich_transfers(queryset):
     """
     Групує транзакції переміщень у зручний формат для журналу.
@@ -368,41 +401,48 @@ def enrich_transfers(queryset):
     grouped_transfers = {}
 
     # Беремо тільки транзакції з transfer_group_id
-    transfers_raw = queryset.filter(transfer_group_id__isnull=False).select_related('warehouse', 'material', 'created_by').order_by('-created_at')
+    transfers_raw = (
+        queryset.filter(transfer_group_id__isnull=False)
+        .select_related("warehouse", "material", "created_by")
+        .order_by("-created_at")
+    )
 
     for tx in transfers_raw:
         gid = tx.transfer_group_id
 
         if gid not in grouped_transfers:
             grouped_transfers[gid] = {
-                'id': str(gid),
-                'date': tx.created_at,
-                'created_at': tx.created_at,
-                'material': tx.material.name,
-                'quantity': tx.quantity,
-                'unit': tx.material.unit,
-                'initiator': tx.created_by.get_full_name() if tx.created_by else "Система",
-                'source_wh': None,
-                'target_wh': None,
-                'description': tx.description,
-                'status_label': 'Виконано',
-                'status_class': 'success'
+                "id": str(gid),
+                "date": tx.created_at,
+                "created_at": tx.created_at,
+                "material": tx.material.name,
+                "quantity": tx.quantity,
+                "unit": tx.material.unit,
+                "initiator": tx.created_by.get_full_name()
+                if tx.created_by
+                else "Система",
+                "source_wh": None,
+                "target_wh": None,
+                "description": tx.description,
+                "status_label": "Виконано",
+                "status_class": "success",
             }
 
         # Визначаємо напрямок по типу IN/OUT
         # OUT - це джерело, IN - це призначення
-        if tx.transaction_type == 'OUT':
-            grouped_transfers[gid]['source_wh'] = tx.warehouse.name
-        elif tx.transaction_type == 'IN':
-            grouped_transfers[gid]['target_wh'] = tx.warehouse.name
+        if tx.transaction_type == "OUT":
+            grouped_transfers[gid]["source_wh"] = tx.warehouse.name
+        elif tx.transaction_type == "IN":
+            grouped_transfers[gid]["target_wh"] = tx.warehouse.name
 
     return list(grouped_transfers.values())
+
 
 from ..decorators import rate_limit
 
 
 @login_required
-@rate_limit(requests_per_minute=60, key_prefix='ajax_stock')
+@rate_limit(requests_per_minute=60, key_prefix="ajax_stock")
 def ajax_warehouse_stock(request, warehouse_id=None):
     """
     AJAX API: Повертає залишки по конкретному складу.
@@ -420,16 +460,16 @@ def ajax_warehouse_stock(request, warehouse_id=None):
     """
     # 1. Визначаємо warehouse_id з аргументів або GET-параметрів
     if warehouse_id is None:
-        warehouse_id = request.GET.get('warehouse_id')
+        warehouse_id = request.GET.get("warehouse_id")
 
     if not warehouse_id:
-        return JsonResponse({'error': 'Missing warehouse_id'}, status=400)
+        return JsonResponse({"error": "Missing warehouse_id"}, status=400)
 
     try:
         wh_id_int = int(warehouse_id)
     except (TypeError, ValueError):
         # ВИПРАВЛЕНО: повертаємо 404 замість 400 для нечислового ID, щоб відповідати тестам
-        return JsonResponse({'error': 'Invalid ID'}, status=404)
+        return JsonResponse({"error": "Invalid ID"}, status=404)
 
     try:
         warehouse = Warehouse.objects.get(pk=wh_id_int)
@@ -446,23 +486,23 @@ def ajax_warehouse_stock(request, warehouse_id=None):
 
     for mat, qty in balance_map.items():
         if qty != 0:
-            items.append({
-                "material_id": mat.id,
-                "name": mat.name,
-                "unit": mat.unit,
-                "qty": str(qty) # Серіалізуємо Decimal як рядок
-            })
+            items.append(
+                {
+                    "material_id": mat.id,
+                    "name": mat.name,
+                    "unit": mat.unit,
+                    "qty": str(qty),  # Серіалізуємо Decimal як рядок
+                }
+            )
 
     # Сортуємо список за назвою матеріалу
-    items.sort(key=lambda x: x['name'])
+    items.sort(key=lambda x: x["name"])
 
-    return JsonResponse({
-        "warehouse_id": warehouse.id,
-        "items": items
-    })
+    return JsonResponse({"warehouse_id": warehouse.id, "items": items})
+
 
 @login_required
-@rate_limit(requests_per_minute=120, key_prefix='ajax_materials')
+@rate_limit(requests_per_minute=120, key_prefix="ajax_materials")
 def ajax_materials(request):
     """
     AJAX API: Пошук матеріалів (Autocomplete).
@@ -476,18 +516,19 @@ def ajax_materials(request):
       ]
     }
     """
-    query = (request.GET.get('q') or request.GET.get('term') or '').strip().lower()
+    query = (request.GET.get("q") or request.GET.get("term") or "").strip().lower()
 
     # Беремо з кешу (уникаємо DB-запиту при кожному натисканні клавіші)
     all_items = get_materials_for_select()
 
     if query:
         items = [
-            m for m in all_items
-            if query in m['name'].lower()
-            or (m['article'] and query in m['article'].lower())
+            m
+            for m in all_items
+            if query in m["name"].lower()
+            or (m["article"] and query in m["article"].lower())
         ][:50]
     else:
         items = all_items[:50]
 
-    return JsonResponse({'items': items})
+    return JsonResponse({"items": items})

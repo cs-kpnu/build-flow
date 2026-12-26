@@ -5,12 +5,16 @@ Signal note: post_save on User auto-creates UserProfile.
 Never call UserProfile.objects.create(user=...) for users created here — IntegrityError.
 Access via user.profile.
 """
+
 from django.test import TestCase, Client
 from django.contrib.auth.models import User, Group
 from decimal import Decimal
 
 from warehouse.models import (
-    Warehouse, Material, Order, OrderItem,
+    Warehouse,
+    Material,
+    Order,
+    OrderItem,
 )
 from warehouse.services import inventory
 
@@ -26,30 +30,26 @@ class BaseTestCase(TestCase):
     def setUpTestData(cls):
         # ── Users ──────────────────────────────────────────────────────────────
         cls.staff_user = User.objects.create_user(
-            username='manager', password='pass', is_staff=True
+            username="manager", password="pass", is_staff=True
         )
         cls.superuser = User.objects.create_superuser(
-            username='admin', password='pass', email='admin@test.com'
+            username="admin", password="pass", email="admin@test.com"
         )
-        cls.foreman_user = User.objects.create_user(
-            username='foreman', password='pass'
-        )
-        cls.other_user = User.objects.create_user(
-            username='other', password='pass'
-        )
+        cls.foreman_user = User.objects.create_user(username="foreman", password="pass")
+        cls.other_user = User.objects.create_user(username="other", password="pass")
 
         # ── Groups ─────────────────────────────────────────────────────────────
-        cls.foreman_group = Group.objects.create(name='Foreman')
+        cls.foreman_group = Group.objects.create(name="Foreman")
         cls.foreman_user.groups.add(cls.foreman_group)
 
         # ── Warehouses ─────────────────────────────────────────────────────────
         cls.wh_main = Warehouse.objects.create(
-            name='Main Warehouse', budget_limit=Decimal('100000.00')
+            name="Main Warehouse", budget_limit=Decimal("100000.00")
         )
         cls.wh_site = Warehouse.objects.create(
-            name='Site A', budget_limit=Decimal('50000.00')
+            name="Site A", budget_limit=Decimal("50000.00")
         )
-        cls.wh_other = Warehouse.objects.create(name='Other Warehouse')
+        cls.wh_other = Warehouse.objects.create(name="Other Warehouse")
 
         # ── Warehouse access (profile auto-created by signal) ──────────────────
         cls.foreman_user.profile.warehouses.add(cls.wh_main)
@@ -58,12 +58,16 @@ class BaseTestCase(TestCase):
 
         # ── Materials ──────────────────────────────────────────────────────────
         cls.mat_cement = Material.objects.create(
-            name='Cement', unit='kg', article='CEM-001',
-            current_avg_price=Decimal('50.00')
+            name="Cement",
+            unit="kg",
+            article="CEM-001",
+            current_avg_price=Decimal("50.00"),
         )
         cls.mat_brick = Material.objects.create(
-            name='Brick', unit='pcs', article='BR-001',
-            current_avg_price=Decimal('10.00')
+            name="Brick",
+            unit="pcs",
+            article="BR-001",
+            current_avg_price=Decimal("10.00"),
         )
 
     def setUp(self):
@@ -80,7 +84,7 @@ class BaseTestCase(TestCase):
         self.client.force_login(self.superuser)
 
     # ── Data creation helpers ──────────────────────────────────────────────────
-    def make_order(self, warehouse=None, status='new', user=None):
+    def make_order(self, warehouse=None, status="new", user=None):
         """Create a minimal Order with one OrderItem."""
         order = Order.objects.create(
             warehouse=warehouse or self.wh_main,
@@ -90,8 +94,8 @@ class BaseTestCase(TestCase):
         OrderItem.objects.create(
             order=order,
             material=self.mat_cement,
-            quantity=Decimal('10.000'),
-            supplier_price=Decimal('52.00'),
+            quantity=Decimal("10.000"),
+            supplier_price=Decimal("52.00"),
         )
         return order
 

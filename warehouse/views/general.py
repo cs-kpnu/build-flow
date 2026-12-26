@@ -17,9 +17,17 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-logger = logging.getLogger('warehouse')
+logger = logging.getLogger("warehouse")
 
-from ..models import Order, UserProfile, Warehouse, ConstructionStage, Material, Transaction, Category
+from ..models import (
+    Order,
+    UserProfile,
+    Warehouse,
+    ConstructionStage,
+    Material,
+    Transaction,
+    Category,
+)
 from ..forms import UserUpdateForm, ProfileUpdateForm
 from .utils import get_user_warehouses, get_warehouse_balance, check_access, log_audit
 from ..decorators import rate_limit, staff_required
@@ -27,6 +35,7 @@ from ..decorators import rate_limit, staff_required
 # ==============================================================================
 # ГОЛОВНА СТОРІНКА
 # ==============================================================================
+
 
 @login_required
 def index(request):
@@ -37,17 +46,14 @@ def index(request):
     user_warehouses = get_user_warehouses(request.user)
 
     # Базовий контекст
-    context = {
-        'warehouses': user_warehouses,
-        'now': timezone.now()
-    }
+    context = {"warehouses": user_warehouses, "now": timezone.now()}
 
     # --- ЛОГІКА ДЛЯ ПРОРАБА (Non-Staff) ---
     if not request.user.is_staff:
-        context['role'] = 'foreman'
+        context["role"] = "foreman"
 
         # Перевіряємо, чи вибрано активний склад в сесії
-        active_wh_id = request.session.get('active_warehouse_id')
+        active_wh_id = request.session.get("active_warehouse_id")
         active_wh = None
 
         if active_wh_id:
@@ -59,9 +65,9 @@ def index(request):
         # Якщо склад не вибрано або він недоступний, беремо перший доступний
         if not active_wh and user_warehouses.exists():
             active_wh = user_warehouses.first()
-            request.session['active_warehouse_id'] = active_wh.id
+            request.session["active_warehouse_id"] = active_wh.id
 
-        context['active_warehouse'] = active_wh
+        context["active_warehouse"] = active_wh
 
         # Розрахунок метрик для дашборда (items_count, total_value)
         # Логіка ідентична foreman_storage_view
@@ -73,66 +79,69 @@ def index(request):
             balance_map = get_warehouse_balance(active_wh)
 
             for material, qty in balance_map.items():
-                if qty > 0: # Враховуємо тільки позитивні залишки
+                if qty > 0:  # Враховуємо тільки позитивні залишки
                     items_count += 1
 
                     # Ціна та сума
                     avg_price = material.current_avg_price or Decimal("0.00")
-                    sum_val = (qty * avg_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    sum_val = (qty * avg_price).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
                     total_value += sum_val
 
-        context['items_count'] = items_count
-        context['total_value'] = total_value
+        context["items_count"] = items_count
+        context["total_value"] = total_value
 
         # Останні активні заявки для цього складу
         if active_wh:
-            context['my_orders'] = Order.objects.filter(
-                warehouse=active_wh
-            ).exclude(status__in=['completed', 'rejected']) \
-             .select_related('created_by') \
-             .prefetch_related('items__material') \
-             .order_by('-updated_at')[:5]
+            context["my_orders"] = (
+                Order.objects.filter(warehouse=active_wh)
+                .exclude(status__in=["completed", "rejected"])
+                .select_related("created_by")
+                .prefetch_related("items__material")
+                .order_by("-updated_at")[:5]
+            )
 
-        return render(request, 'warehouse/index.html', context)
+        return render(request, "warehouse/index.html", context)
 
     # --- ЛОГІКА ДЛЯ МЕНЕДЖЕРА/АДМІНА (Staff) ---
     else:
-        context['role'] = 'manager'
+        context["role"] = "manager"
         # Менеджери мають свій дашборд
-        return redirect('manager_dashboard')
+        return redirect("manager_dashboard")
 
 
 # ==============================================================================
 # ПРОФІЛЬ КОРИСТУВАЧА
 # ==============================================================================
 
+
 @login_required
 def profile_view(request):
     """
     Сторінка профілю користувача.
     """
-    if request.method == 'POST':
+    if request.method == "POST":
         u_form = UserUpdateForm(request.POST, instance=request.user)
-        p_form = ProfileUpdateForm(request.POST, request.FILES, instance=request.user.profile)
+        p_form = ProfileUpdateForm(
+            request.POST, request.FILES, instance=request.user.profile
+        )
 
         if u_form.is_valid() and p_form.is_valid():
             u_form.save()
             p_form.save()
-            messages.success(request, 'Ваш профіль успішно оновлено!')
-            return redirect('profile')
+            messages.success(request, "Ваш профіль успішно оновлено!")
+            return redirect("profile")
     else:
         u_form = UserUpdateForm(instance=request.user)
         # Переконаємось, що профіль існує (сигнали повинні були створити його, але для надійності)
-        if not hasattr(request.user, 'profile'):
+        if not hasattr(request.user, "profile"):
             UserProfile.objects.create(user=request.user)
 
         p_form = ProfileUpdateForm(instance=request.user.profile)
 
-    context = {
-        'u_form': u_form,
-        'p_form': p_form
-    }
-    return render(request, 'warehouse/profile.html', context)
+    context = {"u_form": u_form, "p_form": p_form}
+    return render(request, "warehouse/profile.html", context)
 
 
 @login_required
@@ -140,24 +149,25 @@ def change_password_view(request):
     """
     Зміна пароля.
     """
-    if request.method == 'POST':
+    if request.method == "POST":
         form = PasswordChangeForm(request.user, request.POST)
         if form.is_valid():
             user = form.save()
             update_session_auth_hash(request, user)  # Щоб не розлогінило
-            messages.success(request, 'Пароль успішно змінено!')
-            return render(request, 'warehouse/password_change_done.html')
+            messages.success(request, "Пароль успішно змінено!")
+            return render(request, "warehouse/password_change_done.html")
         else:
-            messages.error(request, 'Виправте помилки нижче.')
+            messages.error(request, "Виправте помилки нижче.")
     else:
         form = PasswordChangeForm(request.user)
 
-    return render(request, 'warehouse/password_change_form.html', {'form': form})
+    return render(request, "warehouse/password_change_form.html", {"form": form})
 
 
 # ==============================================================================
 # УПРАВЛІННЯ СЕСІЄЮ
 # ==============================================================================
+
 
 @login_required
 def switch_active_warehouse(request, pk):
@@ -166,44 +176,48 @@ def switch_active_warehouse(request, pk):
     """
     if check_access(request.user, pk):
         warehouse = get_object_or_404(Warehouse, pk=pk)
-        request.session['active_warehouse_id'] = pk
+        request.session["active_warehouse_id"] = pk
         messages.success(request, f"🏢 Активний об'єкт змінено на: {warehouse.name}")
     else:
         messages.error(request, "⛔ У вас немає доступу до цього складу.")
 
-    referer = request.META.get('HTTP_REFERER', '')
-    if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
+    referer = request.META.get("HTTP_REFERER", "")
+    if referer and url_has_allowed_host_and_scheme(
+        referer, allowed_hosts={request.get_host()}
+    ):
         return redirect(referer)
-    return redirect('index')
+    return redirect("index")
 
 
 # ==============================================================================
 # КАТАЛОГ МАТЕРІАЛІВ
 # ==============================================================================
 
+
 @login_required
 def material_list(request):
     """
     Список матеріалів з пошуком та пагінацією.
     """
-    query = request.GET.get('q', '')
-    materials_list = Material.objects.all().select_related('category').order_by('name')
+    query = request.GET.get("q", "")
+    materials_list = Material.objects.all().select_related("category").order_by("name")
 
     if query:
         materials_list = materials_list.filter(
-            Q(name__icontains=query) |
-            Q(article__icontains=query) |
-            Q(characteristics__icontains=query)
+            Q(name__icontains=query)
+            | Q(article__icontains=query)
+            | Q(characteristics__icontains=query)
         )
 
-    paginator = Paginator(materials_list, 20) # 20 матеріалів на сторінку
-    page_number = request.GET.get('page')
+    paginator = Paginator(materials_list, 20)  # 20 матеріалів на сторінку
+    page_number = request.GET.get("page")
     materials = paginator.get_page(page_number)
 
-    return render(request, 'warehouse/material_list.html', {
-        'materials': materials,
-        'page_title': 'Довідник матеріалів'
-    })
+    return render(
+        request,
+        "warehouse/material_list.html",
+        {"materials": materials, "page_title": "Довідник матеріалів"},
+    )
 
 
 @login_required
@@ -220,23 +234,26 @@ def material_detail(request, pk):
     total_quantity = 0
 
     # Батч-агрегація замість N+1 запитів у циклі
-    agg_rows = Transaction.objects.filter(
-        material=material,
-        warehouse__in=warehouses,
-        transaction_type__in=['IN', 'OUT', 'LOSS']
-    ).values('warehouse_id').annotate(
-        in_qty=Sum('quantity', filter=Q(transaction_type='IN')),
-        out_qty=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
+    agg_rows = (
+        Transaction.objects.filter(
+            material=material,
+            warehouse__in=warehouses,
+            transaction_type__in=["IN", "OUT", "LOSS"],
+        )
+        .values("warehouse_id")
+        .annotate(
+            in_qty=Sum("quantity", filter=Q(transaction_type="IN")),
+            out_qty=Sum("quantity", filter=Q(transaction_type__in=["OUT", "LOSS"])),
+        )
     )
     wh_map = {wh.id: wh for wh in warehouses}
     for row in agg_rows:
-        qty = (row['in_qty'] or 0) - (row['out_qty'] or 0)
+        qty = (row["in_qty"] or 0) - (row["out_qty"] or 0)
         if qty != 0:
-            wh = wh_map.get(row['warehouse_id'])
-            stock_distribution.append({
-                'warehouse': wh.name if wh else '—',
-                'quantity': round(qty, 2)
-            })
+            wh = wh_map.get(row["warehouse_id"])
+            stock_distribution.append(
+                {"warehouse": wh.name if wh else "—", "quantity": round(qty, 2)}
+            )
             total_quantity += qty
 
     # 2. Оціночна вартість
@@ -244,62 +261,71 @@ def material_detail(request, pk):
 
     # 3. Історія операцій (останні 50)
     # Фільтруємо транзакції тільки по доступних складах
-    transactions = Transaction.objects.filter(
-        material=material,
-        warehouse__in=warehouses
-    ).select_related('warehouse', 'created_by').order_by('-created_at')[:50]
+    transactions = (
+        Transaction.objects.filter(material=material, warehouse__in=warehouses)
+        .select_related("warehouse", "created_by")
+        .order_by("-created_at")[:50]
+    )
 
-    return render(request, 'warehouse/material_detail.html', {
-        'material': material,
-        'stock_distribution': stock_distribution,
-        'total_quantity': round(total_quantity, 2),
-        'total_value': round(total_value, 2),
-        'transactions': transactions
-    })
+    return render(
+        request,
+        "warehouse/material_detail.html",
+        {
+            "material": material,
+            "stock_distribution": stock_distribution,
+            "total_quantity": round(total_quantity, 2),
+            "total_value": round(total_value, 2),
+            "transactions": transactions,
+        },
+    )
 
 
 # ==============================================================================
 # AJAX API
 # ==============================================================================
 
+
 @login_required
 @require_GET
-@rate_limit(requests_per_minute=60, key_prefix='ajax_stages')
+@rate_limit(requests_per_minute=60, key_prefix="ajax_stages")
 def load_stages(request):
     """
     API: Повертає список етапів будівництва для вибраного складу.
     URL: /ajax/load-stages/?warehouse_id=123
     """
-    warehouse_id = request.GET.get('warehouse_id')
+    warehouse_id = request.GET.get("warehouse_id")
     stages = []
 
     if warehouse_id:
         try:
             wh_id_int = int(warehouse_id)
             if check_access(request.user, wh_id_int):
-                qs = ConstructionStage.objects.filter(warehouse_id=wh_id_int).order_by('name')
-                stages = list(qs.values('id', 'name'))
+                qs = ConstructionStage.objects.filter(warehouse_id=wh_id_int).order_by(
+                    "name"
+                )
+                stages = list(qs.values("id", "name"))
         except (ValueError, TypeError) as e:
             logger.debug(f"load_stages: некоректний warehouse_id {warehouse_id!r}: {e}")
 
     return JsonResponse(stages, safe=False)
 
+
 @login_required
 @require_GET
-@rate_limit(requests_per_minute=120, key_prefix='ajax_mat_general')
+@rate_limit(requests_per_minute=120, key_prefix="ajax_mat_general")
 def ajax_materials(request):
     """
     API: Пошук матеріалів для TomSelect (Autocomplete).
     URL: /ajax/materials/?q=query
     """
-    query = request.GET.get('q', '')
-    materials = Material.objects.all().order_by('name')
+    query = request.GET.get("q", "")
+    materials = Material.objects.all().order_by("name")
 
     if query:
         materials = materials.filter(name__icontains=query)
 
     # Повертаємо топ-50 результатів
-    results = list(materials.values('id', 'name')[:50])
+    results = list(materials.values("id", "name")[:50])
     return JsonResponse(results, safe=False)
 
 
@@ -308,28 +334,36 @@ def ajax_materials(request):
 # ==============================================================================
 
 # Очікувані заголовки колонок (нечутливі до регістру та пробілів)
-_IMPORT_COLUMNS = ['назва', 'артикул', 'одиниця', 'категорія', 'характеристики', 'мін. залишок', 'середня ціна']
+_IMPORT_COLUMNS = [
+    "назва",
+    "артикул",
+    "одиниця",
+    "категорія",
+    "характеристики",
+    "мін. залишок",
+    "середня ціна",
+]
 
 _HEADER_STYLE = {
-    'font': Font(bold=True, color='FFFFFF'),
-    'fill': PatternFill(fill_type='solid', fgColor='1F3864'),
-    'alignment': Alignment(horizontal='center', vertical='center', wrap_text=True),
+    "font": Font(bold=True, color="FFFFFF"),
+    "fill": PatternFill(fill_type="solid", fgColor="1F3864"),
+    "alignment": Alignment(horizontal="center", vertical="center", wrap_text=True),
 }
 
 
-def _safe_decimal(value, default=Decimal('0')):
+def _safe_decimal(value, default=Decimal("0")):
     """Безпечно конвертує значення в Decimal ≥ 0."""
-    if value is None or str(value).strip() == '':
+    if value is None or str(value).strip() == "":
         return default
     try:
-        d = Decimal(str(value).replace(',', '.').strip())
-        return max(d, Decimal('0'))
+        d = Decimal(str(value).replace(",", ".").strip())
+        return max(d, Decimal("0"))
     except InvalidOperation:
         return None  # сигнал про помилку
 
 
 def _normalize_header(cell_value):
-    return str(cell_value or '').strip().lower()
+    return str(cell_value or "").strip().lower()
 
 
 @staff_required
@@ -337,42 +371,62 @@ def import_materials_template(request):
     """Завантаження порожнього Excel-шаблону для імпорту матеріалів."""
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = 'Матеріали'
+    ws.title = "Матеріали"
 
-    headers = ['Назва *', 'Артикул', 'Одиниця (шт за замовч.)', 'Категорія', 'Характеристики', 'Мін. залишок', 'Середня ціна (грн)']
+    headers = [
+        "Назва *",
+        "Артикул",
+        "Одиниця (шт за замовч.)",
+        "Категорія",
+        "Характеристики",
+        "Мін. залишок",
+        "Середня ціна (грн)",
+    ]
     col_widths = [40, 18, 22, 20, 35, 16, 20]
 
-    thin = Side(style='thin', color='CCCCCC')
+    thin = Side(style="thin", color="CCCCCC")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    for col_idx, (header, width) in enumerate(zip(headers, col_widths, strict=False), start=1):
+    for col_idx, (header, width) in enumerate(
+        zip(headers, col_widths, strict=False), start=1
+    ):
         cell = ws.cell(row=1, column=col_idx, value=header)
-        cell.font = _HEADER_STYLE['font']
-        cell.fill = _HEADER_STYLE['fill']
-        cell.alignment = _HEADER_STYLE['alignment']
+        cell.font = _HEADER_STYLE["font"]
+        cell.fill = _HEADER_STYLE["fill"]
+        cell.alignment = _HEADER_STYLE["alignment"]
         cell.border = border
         ws.column_dimensions[get_column_letter(col_idx)].width = width
 
     ws.row_dimensions[1].height = 28
 
     # Приклад рядка
-    example = ['Цемент М400', 'CEM-400', 'кг', 'Будматеріали', 'Портландцемент, мішок 25 кг', '500', '4.50']
-    example_fill = PatternFill(fill_type='solid', fgColor='EBF1DE')
+    example = [
+        "Цемент М400",
+        "CEM-400",
+        "кг",
+        "Будматеріали",
+        "Портландцемент, мішок 25 кг",
+        "500",
+        "4.50",
+    ]
+    example_fill = PatternFill(fill_type="solid", fgColor="EBF1DE")
     for col_idx, val in enumerate(example, start=1):
         cell = ws.cell(row=2, column=col_idx, value=val)
         cell.fill = example_fill
         cell.border = border
 
-    ws.freeze_panes = 'A2'
+    ws.freeze_panes = "A2"
 
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
     response = HttpResponse(
         buf.getvalue(),
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-    response['Content-Disposition'] = 'attachment; filename="materials_import_template.xlsx"'
+    response["Content-Disposition"] = (
+        'attachment; filename="materials_import_template.xlsx"'
+    )
     return response
 
 
@@ -387,30 +441,35 @@ def import_materials(request):
     - Якщо артикул заповнений і новий      → CREATE
     - Якщо артикул порожній                → пошук по точному імені → UPDATE або CREATE
     """
-    if request.method != 'POST':
-        return render(request, 'warehouse/import_materials.html')
+    if request.method != "POST":
+        return render(request, "warehouse/import_materials.html")
 
-    uploaded = request.FILES.get('excel_file')
+    uploaded = request.FILES.get("excel_file")
     if not uploaded:
-        messages.error(request, 'Будь ласка, оберіть файл Excel.')
-        return render(request, 'warehouse/import_materials.html')
+        messages.error(request, "Будь ласка, оберіть файл Excel.")
+        return render(request, "warehouse/import_materials.html")
 
     # openpyxl читає лише формат .xlsx; старий .xls треба пересберегти в Excel як .xlsx
-    if not uploaded.name.lower().endswith('.xlsx'):
-        messages.error(request, 'Допускаються тільки файли .xlsx. Файл .xls пересбережіть в Excel як .xlsx.')
-        return render(request, 'warehouse/import_materials.html')
+    if not uploaded.name.lower().endswith(".xlsx"):
+        messages.error(
+            request,
+            "Допускаються тільки файли .xlsx. Файл .xls пересбережіть в Excel як .xlsx.",
+        )
+        return render(request, "warehouse/import_materials.html")
 
     try:
         wb = openpyxl.load_workbook(uploaded, data_only=True)
     except Exception:
-        messages.error(request, 'Не вдалося відкрити файл. Переконайтесь, що це коректний Excel.')
-        return render(request, 'warehouse/import_materials.html')
+        messages.error(
+            request, "Не вдалося відкрити файл. Переконайтесь, що це коректний Excel."
+        )
+        return render(request, "warehouse/import_materials.html")
 
     ws = wb.active
     rows = list(ws.iter_rows(values_only=True))
     if not rows:
-        messages.error(request, 'Файл порожній.')
-        return render(request, 'warehouse/import_materials.html')
+        messages.error(request, "Файл порожній.")
+        return render(request, "warehouse/import_materials.html")
 
     # Визначаємо заголовки (перший рядок)
     raw_headers = [_normalize_header(h) for h in rows[0]]
@@ -418,25 +477,32 @@ def import_materials(request):
     # Маппінг колонок: canonical_name → індекс
     col_map = {}
     for idx, h in enumerate(raw_headers):
-        h_clean = h.replace('*', '').replace('(шт за замовч.)', '').replace('(грн)', '').strip()
-        if 'назва' in h_clean:
-            col_map['name'] = idx
-        elif 'артикул' in h_clean:
-            col_map['article'] = idx
-        elif 'одиниц' in h_clean:
-            col_map['unit'] = idx
-        elif 'категорі' in h_clean:
-            col_map['category'] = idx
-        elif 'характерист' in h_clean:
-            col_map['characteristics'] = idx
-        elif 'мін' in h_clean:
-            col_map['min_limit'] = idx
-        elif 'середн' in h_clean or 'ціна' in h_clean:
-            col_map['current_avg_price'] = idx
+        h_clean = (
+            h.replace("*", "")
+            .replace("(шт за замовч.)", "")
+            .replace("(грн)", "")
+            .strip()
+        )
+        if "назва" in h_clean:
+            col_map["name"] = idx
+        elif "артикул" in h_clean:
+            col_map["article"] = idx
+        elif "одиниц" in h_clean:
+            col_map["unit"] = idx
+        elif "категорі" in h_clean:
+            col_map["category"] = idx
+        elif "характерист" in h_clean:
+            col_map["characteristics"] = idx
+        elif "мін" in h_clean:
+            col_map["min_limit"] = idx
+        elif "середн" in h_clean or "ціна" in h_clean:
+            col_map["current_avg_price"] = idx
 
-    if 'name' not in col_map:
-        messages.error(request, 'Колонка "Назва" не знайдена. Перевірте заголовки файлу.')
-        return render(request, 'warehouse/import_materials.html')
+    if "name" not in col_map:
+        messages.error(
+            request, 'Колонка "Назва" не знайдена. Перевірте заголовки файлу.'
+        )
+        return render(request, "warehouse/import_materials.html")
 
     # Кеш категорій (get_or_create по імені)
     category_cache = {}
@@ -457,32 +523,37 @@ def import_materials(request):
     row_errors = []
 
     for row_num, row in enumerate(rows[1:], start=2):
+
         def get_col(key, row=row):
             idx = col_map.get(key)
             if idx is None:
                 return None
             val = row[idx] if idx < len(row) else None
-            return str(val).strip() if val is not None else ''
+            return str(val).strip() if val is not None else ""
 
-        name = get_col('name')
+        name = get_col("name")
         if not name:
             skipped += 1
             continue  # порожній рядок
 
-        article = get_col('article') or None
-        unit = get_col('unit') or 'шт'
-        category = get_category(get_col('category'))
-        characteristics = get_col('characteristics') or ''
+        article = get_col("article") or None
+        unit = get_col("unit") or "шт"
+        category = get_category(get_col("category"))
+        characteristics = get_col("characteristics") or ""
 
-        min_limit = _safe_decimal(get_col('min_limit'), Decimal('0'))
-        avg_price = _safe_decimal(get_col('current_avg_price'), Decimal('0'))
+        min_limit = _safe_decimal(get_col("min_limit"), Decimal("0"))
+        avg_price = _safe_decimal(get_col("current_avg_price"), Decimal("0"))
 
         if min_limit is None:
-            row_errors.append(f'Рядок {row_num}: некоректний "Мін. залишок" — пропущено.')
+            row_errors.append(
+                f'Рядок {row_num}: некоректний "Мін. залишок" — пропущено.'
+            )
             skipped += 1
             continue
         if avg_price is None:
-            row_errors.append(f'Рядок {row_num}: некоректна "Середня ціна" — пропущено.')
+            row_errors.append(
+                f'Рядок {row_num}: некоректна "Середня ціна" — пропущено.'
+            )
             skipped += 1
             continue
 
@@ -504,10 +575,10 @@ def import_materials(request):
         material.unit = unit
         material.characteristics = characteristics
         material.category = category
-        material.min_limit = min_limit.quantize(Decimal('0.001'))
+        material.min_limit = min_limit.quantize(Decimal("0.001"))
         # Середню ціну оновлюємо лише якщо явно задана (не 0) або новий матеріал
         if avg_price > 0 or is_new:
-            material.current_avg_price = avg_price.quantize(Decimal('0.01'))
+            material.current_avg_price = avg_price.quantize(Decimal("0.01"))
 
         try:
             material.save()
@@ -516,17 +587,25 @@ def import_materials(request):
             else:
                 updated += 1
         except Exception as e:
-            row_errors.append(f'Рядок {row_num} ({name}): помилка збереження — {e}')
+            row_errors.append(f"Рядок {row_num} ({name}): помилка збереження — {e}")
             skipped += 1
 
-    log_audit(request, 'CREATE', new_val=f'Excel import: +{created} created, ~{updated} updated, {skipped} skipped')
+    log_audit(
+        request,
+        "CREATE",
+        new_val=f"Excel import: +{created} created, ~{updated} updated, {skipped} skipped",
+    )
 
-    return render(request, 'warehouse/import_materials.html', {
-        'result': {
-            'created': created,
-            'updated': updated,
-            'skipped': skipped,
-            'errors': row_errors,
-            'total': created + updated + skipped,
-        }
-    })
+    return render(
+        request,
+        "warehouse/import_materials.html",
+        {
+            "result": {
+                "created": created,
+                "updated": updated,
+                "skipped": skipped,
+                "errors": row_errors,
+                "total": created + updated + skipped,
+            }
+        },
+    )
