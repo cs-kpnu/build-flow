@@ -2,7 +2,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Sum, Case, When, F, DecimalField, Q
 from django.utils import timezone
 from django import forms
@@ -192,6 +192,12 @@ def add_transaction(request):
             # Перевірка доступу до складу
             # Це викликає 404, якщо користувач не має прав на цей склад
             enforce_warehouse_access_or_404(request.user, wh)
+
+            # Ручний прихід (коригування залишку з довільною ціною) змінює середню ціну
+            # матеріалу для всієї компанії, тому його робить лише менеджер.
+            # Прораб отримує товар через прийом заявки. У шаблоні кнопка вже схована.
+            if data['transaction_type'] == 'IN' and not request.user.is_staff:
+                raise PermissionDenied("Ручний прихід може вносити лише менеджер.")
 
             try:
                 # Використовуємо inventory services замість ручного створення
