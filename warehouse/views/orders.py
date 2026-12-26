@@ -7,6 +7,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 import datetime
+from decimal import Decimal, InvalidOperation
 from django.http import JsonResponse, HttpResponse
 import logging
 
@@ -346,12 +347,43 @@ def mark_order_shipped(request, pk):
     return redirect("logistics_monitor")
 
 
+def _parse_receipt_quantities(order, post):
+    """
+    Читає кількості з форми прийому: {item_id: Decimal}.
+    Порожнє поле означає, що позицію цього разу не привезли. Незрозуміле або
+    від'ємне число — помилка: інакше позиція мовчки не потрапила б на склад.
+    """
+    quantities = {}
+    # Беремо лише позиції цієї заявки (захист від IDOR)
+    for item in order.items.all():
+        raw = post.get(f"item_qty_{item.pk}", "").strip()
+        if not raw:
+            continue
+        try:
+            qty = Decimal(raw.replace(" ", "").replace(",", "."))
+        except InvalidOperation:
+            qty = None
+        if qty is None or not qty.is_finite() or qty < 0:
+            raise ValidationError(f"Некоректна кількість: {item.material.name}.")
+        quantities[item.pk] = qty
+    return quantities
+
+
+def _parse_receipt_state(post):
+    """Скільки було прийнято, коли відкрили форму (захист від повторного прийому)."""
+    try:
+        return Decimal(post["received_before"])
+    except (KeyError, InvalidOperation):
+        return None
+
+
 @login_required
 def confirm_receipt(request, pk):
     """
     Підтвердження отримання (на складі).
     GET  — показує форму прийому (confirm_receipt.html).
     POST — викликає сервіс inventory.process_order_receipt і редіректить.
+           З прапорцем refuse_delivery товар не зараховується.
     """
     order = get_object_or_404(
         Order.objects.select_related("warehouse", "source_warehouse").prefetch_related(
@@ -375,15 +407,6 @@ def confirm_receipt(request, pk):
         return redirect("foreman_order_detail", pk=order.id)
 
     if request.method == "POST":
-        # Перевіряємо, що item_id належить саме цій заявці (захист від IDOR)
-        valid_item_ids = set(str(i) for i in order.items.values_list("id", flat=True))
-        items_data = {}
-        for key, value in request.POST.items():
-            if key.startswith("item_qty_"):
-                item_id = key.split("_")[-1]
-                if item_id in valid_item_ids:
-                    items_data[item_id] = value
-
         proof_photo = request.FILES.get("proof_photo")
         comment = request.POST.get("comment", "")
 
@@ -394,24 +417,62 @@ def confirm_receipt(request, pk):
                 validate_image_file(proof_photo)
             except ValidationError as e:
                 messages.error(request, f"Фото не прийнято: {' '.join(e.messages)}")
-                return render(
-                    request, "warehouse/confirm_receipt.html", {"order": order}
-                )
+                return _render_receipt_form(request, order)
 
         try:
-            inventory.process_order_receipt(
-                order, items_data, request.user, proof_photo, comment
-            )
-            log_audit(request, "ORDER_RECEIVED", order, new_val="Items added to stock")
-            messages.success(request, f"Заявку #{order.id} успішно прийнято на склад!")
+            expected = _parse_receipt_state(request.POST)
+            if request.POST.get("refuse_delivery"):
+                inventory.refuse_order_delivery(
+                    order, request.user, proof_photo, comment, expected
+                )
+                order.refresh_from_db()
+                log_audit(
+                    request,
+                    "ORDER_STATUS",
+                    order,
+                    new_val=f"Відмова від поставки: {order.get_status_display()}",
+                )
+                messages.warning(
+                    request,
+                    f"Поставку по заявці #{order.id} повернуто. На склад нічого не зараховано.",
+                )
+            else:
+                inventory.process_order_receipt(
+                    order,
+                    _parse_receipt_quantities(order, request.POST),
+                    request.user,
+                    proof_photo,
+                    comment,
+                    close_order=bool(request.POST.get("close_order")),
+                    expected_received=expected,
+                )
+                order.refresh_from_db()
+                log_audit(
+                    request, "ORDER_RECEIVED", order, new_val="Items added to stock"
+                )
+                if order.status == "completed":
+                    messages.success(
+                        request, f"Заявку #{order.id} успішно прийнято на склад!"
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"Частину заявки #{order.id} прийнято на склад. "
+                        "Заявка чекає на решту.",
+                    )
             if request.user.is_staff:
                 return redirect("manager_order_detail", pk=order.id)
             return redirect("foreman_order_detail", pk=order.id)
 
         except InsufficientStockError as e:
             messages.error(request, f"Недостатньо товару на складі: {e.material.name}")
-        except (ValidationError, ValueError) as e:
-            messages.error(request, f"Помилка валідації: {e}")
+        except inventory.StaleReceiptError as e:
+            messages.warning(request, str(e))
+            return redirect("confirm_receipt", pk=order.id)
+        except ValidationError as e:
+            messages.error(request, " ".join(e.messages))
+        except ValueError as e:
+            messages.error(request, str(e))
         except Exception:
             logger.exception(
                 f"Order receipt failed for order {order.id}, user {request.user.id}"
@@ -419,7 +480,32 @@ def confirm_receipt(request, pk):
             messages.error(request, "Помилка при прийомі товару. Спробуйте ще раз.")
 
     # GET або POST з помилкою — показуємо форму
-    return render(request, "warehouse/confirm_receipt.html", {"order": order})
+    return _render_receipt_form(request, order)
+
+
+def _render_receipt_form(request, order):
+    """Форма прийому. Після помилки повертає введене, щоб не набирати знову."""
+    post = request.POST
+    rows = []
+    for item in order.items.all():
+        value = post.get(f"item_qty_{item.pk}")
+        if value is None:
+            value = str(item.quantity_remaining)
+        rows.append({"item": item, "value": value.replace(",", ".")})
+    received = inventory.receipt_state(order)
+    return render(
+        request,
+        "warehouse/confirm_receipt.html",
+        {
+            "order": order,
+            "rows": rows,
+            "received_before": str(received),
+            "partly_received": received > 0,
+            "comment": post.get("comment", ""),
+            "close_order": bool(post.get("close_order")),
+            "refuse_delivery": bool(post.get("refuse_delivery")),
+        },
+    )
 
 
 # ==============================================================================

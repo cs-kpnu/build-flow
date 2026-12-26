@@ -101,6 +101,11 @@
                 this.elMaterial.addEventListener('change', () => this.validate());
             }
 
+            // Зміна типу операції (списання / втрати / прихід) -> перевірити заново
+            this.form.querySelectorAll('input[name="transaction_type"]').forEach((radio) => {
+                radio.addEventListener('change', () => this.validate());
+            });
+
             // Ввід кількості -> перевірити залишок
             if (this.elQty) {
                 this.elQty.addEventListener('input', () => this.validate());
@@ -169,17 +174,18 @@
                 return;
             }
 
-            // Отримуємо дані про матеріал
-            const stockMap = this.currentData.stock || {};
-            const unitsMap = this.currentData.units || {};
+            // Отримуємо дані про матеріал. Сервер віддає
+            // {warehouse_id, items: [{material_id, name, unit, qty}, ...]}
+            const items = this.currentData.items || [];
+            const item = items.find((i) => String(i.material_id) === String(matId));
 
             // 1. Отримуємо доступну кількість (РЯДОК)
             let availableStr = '0';
             let unit = '';
             
-            if (Object.prototype.hasOwnProperty.call(stockMap, matId)) {
-                availableStr = String(stockMap[matId]); // Це Decimal-рядок з бекенду
-                unit = unitsMap[matId] || '';
+            if (item) {
+                availableStr = String(item.qty); // Це Decimal-рядок з бекенду
+                unit = item.unit || '';
             }
 
             // 2. Отримуємо введену кількість (РЯДОК)
@@ -196,6 +202,14 @@
             this.updateUI(availableStr, unit, availableInt, requestedInt);
         }
 
+        /**
+         * Прихід збільшує залишок, тому кількість на складі його не обмежує.
+         */
+        isIncoming() {
+            const type = this.form.querySelector('input[name="transaction_type"]:checked');
+            return Boolean(type) && type.value === 'IN';
+        }
+
         updateUI(availableStr, unit = '', availableInt = 0, requestedInt = 0) {
             if (!this.elHint) return;
 
@@ -206,6 +220,12 @@
             }
 
             this.elHint.style.display = 'block';
+
+            if (this.isIncoming()) {
+                this.elHint.textContent = `Зараз на складі: ${availableStr} ${unit}`;
+                this.elHint.className = 'form-text text-muted';
+                return;
+            }
 
             if (availableInt > 0) {
                 // Товар є на складі

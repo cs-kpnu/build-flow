@@ -360,6 +360,11 @@ class OrderItem(models.Model):
     def __str__(self):
         return f"{self.material.name} - {self.quantity}"
 
+    @property
+    def quantity_remaining(self):
+        """Скільки ще не привезли (не менше нуля, якщо привезли більше)."""
+        return max(self.quantity - (self.quantity_fact or 0), Decimal("0.000"))
+
 
 class OrderComment(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="comments")

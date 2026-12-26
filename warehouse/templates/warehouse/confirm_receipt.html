@@ -107,8 +107,9 @@
         </button>
     </div>
 
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data" id="receiptForm">
         {% csrf_token %}
+        <input type="hidden" name="received_before" value="{{ received_before }}">
         
         <!-- Основна картка -->
         <div class="card mb-4">
@@ -123,11 +124,11 @@
                         <thead>
                             <tr>
                                 <th>Матеріал</th>
-                                <th class="text-center" style="width: 120px;">Кількість</th>
+                                <th class="text-center" style="width: 120px;">Привезли</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {% for item in order.items.all %}
+                            {% for row in rows %}{% with item=row.item %}
                             <tr data-material-id="{{ item.material.pk }}"
                                 data-article="{{ item.material.article|default:'' }}">
                                 <td>
@@ -139,17 +140,25 @@
                                             <span class="font-monospace">{{ item.material.article }}</span>
                                         {% endif %}
                                     </small>
+                                    {% if item.quantity_fact %}
+                                    <small class="d-block text-warning">
+                                        Уже прийнято {{ item.quantity_fact|floatformat:"-3" }} з {{ item.quantity|floatformat:"-3" }}
+                                    </small>
+                                    {% endif %}
                                 </td>
                                 <td>
                                     <input type="number"
                                            name="item_qty_{{ item.id }}"
                                            class="form-control text-center fw-bold item-qty-input"
                                            step="0.001"
-                                           value="{{ item.quantity|floatformat:3 }}"
+                                           min="0"
+                                           inputmode="decimal"
+                                           data-remaining="{{ item.quantity_remaining|stringformat:"s" }}"
+                                           value="{{ row.value }}"
                                            required>
                                 </td>
                             </tr>
-                            {% endfor %}
+                            {% endwith %}{% endfor %}
                         </tbody>
                     </table>
                 </div>
@@ -179,17 +188,28 @@
             <div class="card-body">
                 <div class="mb-3">
                     <label class="form-label text-label">Коментар (опціонально)</label>
-                    <textarea name="comment" class="form-control" rows="2" placeholder="Номер накладної, зауваження..."></textarea>
+                    <textarea name="comment" class="form-control" rows="2" placeholder="Номер накладної, зауваження...">{{ comment }}</textarea>
+                </div>
+
+                <div id="block-close" class="form-check form-switch mb-3" style="display: none;">
+                    <input class="form-check-input" type="checkbox" name="close_order" value="1" id="closeOrder" {% if close_order %}checked{% endif %}>
+                    <label class="form-check-label" for="closeOrder">Решти не буде, закрити заявку</label>
+                    <div class="small text-label">Без цього заявка залишиться відкритою й чекатиме на решту.</div>
                 </div>
 
                 <div class="form-check form-switch mb-4">
-                    <input class="form-check-input" type="checkbox" id="actReject">
+                    <input class="form-check-input" type="checkbox" name="refuse_delivery" value="1" id="actReject" {% if refuse_delivery %}checked{% endif %}>
                     <label class="form-check-label text-danger fw-bold" for="actReject">Це повернення / відмова?</label>
                 </div>
 
                 <div id="block-reject" class="alert alert-danger border-danger mb-4" style="display: none; background-color: #2c0b0e; color: #ea868f;">
                     <i class="bi bi-exclamation-triangle-fill me-2"></i> 
-                    Товар не буде зараховано на баланс. Статус заявки зміниться на "Відхилено".
+                    {% if partly_received %}
+                    Цю поставку не буде зараховано на склад. Прийняте раніше залишиться, а заявка закриється.
+                    {% else %}
+                    Товар не буде зараховано на склад. Статус заявки зміниться на «Відхилено».
+                    {% endif %}
+                    Причину напишіть у коментарі.
                 </div>
 
                 <div class="d-grid">

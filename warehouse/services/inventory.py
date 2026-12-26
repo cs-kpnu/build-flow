@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db import transaction
 from django.db.models import Sum, Q
 from django.utils import timezone
-from ..models import Transaction, Material, Order
+from ..models import Transaction, Material, Order, OrderComment
 
 
 class InsufficientStockError(Exception):
@@ -255,11 +255,49 @@ def create_transfer(
     return group_id
 
 
+class StaleReceiptError(ValueError):
+    """Заявку вже оновив інший прийом (повторне натискання або інша людина)."""
+
+
+def receipt_state(order):
+    """
+    Скільки вже прийнято по заявці загалом. Кожен прийом збільшує це число, тому
+    форма передає його назад, і повторне надсилання тієї ж форми не зарахує товар двічі.
+    """
+    return order.items.aggregate(s=Sum("quantity_fact"))["s"] or Decimal("0.000")
+
+
+def _lock_order_for_receipt(order, expected_received=None):
+    """Блокує рядок заявки й перевіряє, що її ще можна приймати."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.status == "completed":
+        raise ValueError(f"Заявку #{order.pk} вже прийнято.")
+    if order.status == "rejected":
+        raise ValueError(f"Заявку #{order.pk} відхилено.")
+    if expected_received is not None and expected_received != receipt_state(order):
+        raise StaleReceiptError(
+            f"По заявці #{order.pk} щойно вже провели прийом. Перевірте, що залишилось."
+        )
+    return order
+
+
 @transaction.atomic
-def process_order_receipt(order, items_data, user, proof_photo=None, comment=""):
+def process_order_receipt(
+    order,
+    items_data,
+    user,
+    proof_photo=None,
+    comment="",
+    close_order=False,
+    expected_received=None,
+):
     """
     Прийом товарів по заявці.
-    items_data: dict {item_id: quantity_fact}
+    items_data: dict {item_id: скільки привезли цього разу}
+
+    Поставка може прийти частинами: прийняте додається до quantity_fact, а заявка
+    лишається відкритою, доки не привезли все. close_order=True закриває її, навіть
+    якщо решти не буде.
 
     ВАЖЛИВО: Спочатку валідуємо ВСІ позиції, потім створюємо транзакції.
     Це запобігає частковому прийому при помилці валідації.
@@ -269,9 +307,7 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
     logger = logging.getLogger("warehouse")
 
     # Блокуємо рядок заявки щоб уникнути дублювання при паралельних запитах
-    order = Order.objects.select_for_update().get(pk=order.pk)
-    if order.status == "completed":
-        raise ValueError(f"Заявку #{order.pk} вже прийнято.")
+    order = _lock_order_for_receipt(order, expected_received)
 
     transfer_group_id = None
     if order.source_warehouse:
@@ -281,7 +317,8 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
     validated_items = []
 
     # select_related щоб уникнути N lazy-load запитів до material у циклі
-    for item in order.items.select_related("material").all():
+    order_items = list(order.items.select_related("material"))
+    for item in order_items:
         qty_raw = items_data.get(item.id) or items_data.get(str(item.id))
 
         if qty_raw is None:
@@ -317,7 +354,9 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
             }
         )
 
-    if not validated_items:
+    # Порожній прийом дозволений лише щоб закрити заявку, частину якої вже прийняли
+    closing_rest = close_order and any(item.quantity_fact for item in order_items)
+    if not validated_items and not closing_rest:
         raise ValueError("Жодну позицію не прийнято. Перевірте введені кількості.")
 
     # === ФАЗА 2: Batch-операції (замість N окремих INSERT/UPDATE) ===
@@ -334,8 +373,8 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
         qty_dec = vi["qty_dec"]
         price_dec = vi["price_dec"]
 
-        # Накопичуємо зміни quantity_fact
-        item.quantity_fact = qty_dec
+        # Додаємо до прийнятого раніше (поставка може прийти частинами)
+        item.quantity_fact = (item.quantity_fact or Decimal("0.000")) + qty_dec
         items_to_update.append(item)
 
         # IN-транзакція на цільовий склад
@@ -388,7 +427,9 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
         material.update_material_avg_price()
 
     # === ФАЗА 3: Оновлення статусу заявки ===
-    order.status = "completed"
+    # Закриваємо, лише коли привезли все або решти вже не чекають
+    if close_order or all(item.quantity_remaining <= 0 for item in order_items):
+        order.status = "completed"
     order._actor = user
 
     if proof_photo and hasattr(order, "proof_photo"):
@@ -398,11 +439,41 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
         except (IOError, OSError) as e:
             # Логуємо помилку збереження фото, але зберігаємо статус
             logger.warning(f"Failed to save proof_photo for order #{order.id}: {e}")
-            order.save(update_fields=["status"])
+            order.save(update_fields=["status", "updated_at"])
     else:
-        order.save(update_fields=["status"])
+        order.save(update_fields=["status", "updated_at"])
 
     return created_transactions
+
+
+@transaction.atomic
+def refuse_order_delivery(
+    order, user, proof_photo=None, comment="", expected_received=None
+):
+    """
+    Відмова від поставки: на склад нічого не зараховується.
+    Якщо раніше нічого не прийняли, заявка стає відхиленою. Якщо частину вже
+    прийняли, вона лишається на складі, а заявка закривається.
+    """
+    order = _lock_order_for_receipt(order, expected_received)
+
+    partly_received = receipt_state(order) > 0
+    order.status = "completed" if partly_received else "rejected"
+    order._actor = user
+    if proof_photo:
+        order.proof_photo = proof_photo
+    order.save()
+
+    reason = comment.strip() or "Без пояснення"
+    title = (
+        "🚫 Від решти поставки відмовились"
+        if partly_received
+        else "🚫 Поставку повернуто"
+    )
+    OrderComment.objects.create(
+        order=order, author=user, text=f"{title}. Причина: {reason}"
+    )
+    return order
 
 
 # ==============================================================================
