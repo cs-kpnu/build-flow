@@ -95,6 +95,14 @@ class TransactionForm(forms.ModelForm):
         widget=forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control'})
     )
 
+    # Етап робіт для списання. Шаблон малює свій <select name="stage">, а без цього
+    # поля форма відкидала вибраний етап, і списання не потрапляли у звіти план/факт.
+    stage = forms.ModelChoiceField(
+        queryset=ConstructionStage.objects.all(),
+        required=False,
+        label="Етап робіт",
+    )
+
     class Meta:
         model = Transaction
         fields = ['transaction_type', 'warehouse', 'material', 'quantity', 'description', 'photo']
@@ -118,6 +126,14 @@ class TransactionForm(forms.ModelForm):
         material = cleaned_data.get('material')
         warehouse = cleaned_data.get('warehouse')
         
+        stage = cleaned_data.get('stage')
+        if stage:
+            if t_type != 'OUT':
+                # Етап має сенс лише для витрати на роботи
+                cleaned_data['stage'] = None
+            elif warehouse and stage.warehouse_id != warehouse.id:
+                self.add_error('stage', "Етап належить іншому об'єкту.")
+
         # Валідація залишків при списанні
         if t_type in ['OUT', 'LOSS'] and qty and material and warehouse:
             in_qty = Transaction.objects.filter(
