@@ -8,6 +8,7 @@ from django.conf.urls.static import static
 from django.http import JsonResponse
 from django.db import connection
 from warehouse.views.auth import RateLimitedLoginView
+from warehouse.views.media import protected_media
 
 
 def health_check(request):
@@ -23,6 +24,9 @@ def health_check(request):
 urlpatterns = [
     # Health check (перед auth для доступу без логіну)
     path('health/', health_check, name='health_check'),
+
+    # Завантажені файли: лише після входу і з доступом до складу (warehouse/views/media.py)
+    path(settings.MEDIA_URL.strip('/') + '/<path:path>', protected_media, name='protected_media'),
 
     # Адмінка Django
     path('admin/', admin.site.urls),
@@ -44,5 +48,5 @@ urlpatterns = [
 # У продакшені (Nginx/Apache) це налаштовується на рівні веб-сервера.
 
 if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    # media більше не віддається напряму, лише через protected_media вище
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

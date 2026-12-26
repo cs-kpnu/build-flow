@@ -241,6 +241,9 @@ CACHES = {
 # Налаштування для завантаження файлів (фото)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+# True: файли media віддає nginx через внутрішню location /protected-media/ (X-Accel-Redirect),
+# а Django лише перевіряє доступ. False: файл віддає сам Django (розробка, Docker без nginx).
+MEDIA_X_ACCEL_REDIRECT = parse_bool(os.getenv('DJANGO_MEDIA_X_ACCEL_REDIRECT', 'False'))
 
 
 # --- DEFAULT PRIMARY KEY ---

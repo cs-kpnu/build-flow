@@ -453,6 +453,9 @@ DB_PASSWORD=<strong-password>
 DJANGO_SECURE_SSL_REDIRECT=True
 DJANGO_SECURE_HSTS_SECONDS=31536000
 
+# Фото віддає nginx після перевірки доступу (див. location /protected-media/ нижче)
+DJANGO_MEDIA_X_ACCEL_REDIRECT=True
+
 # Redis кеш
 CACHE_BACKEND=django.core.cache.backends.redis.RedisCache
 CACHE_LOCATION=redis://127.0.0.1:6379/1
@@ -506,7 +509,10 @@ server {
         alias /path/to/project/staticfiles/;
     }
 
-    location /media/ {
+    # Завантажені фото (заявки, ТТН, транзакції) віддає nginx, але лише після
+    # перевірки доступу в Django (X-Accel-Redirect). Напряму /media/ не відкривається.
+    location /protected-media/ {
+        internal;
         alias /path/to/project/media/;
     }
 }
