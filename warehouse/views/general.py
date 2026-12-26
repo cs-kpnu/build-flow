@@ -395,8 +395,9 @@ def import_materials(request):
         messages.error(request, 'Будь ласка, оберіть файл Excel.')
         return render(request, 'warehouse/import_materials.html')
 
-    if not uploaded.name.endswith(('.xlsx', '.xls')):
-        messages.error(request, 'Допускаються тільки файли .xlsx або .xls.')
+    # openpyxl читає лише формат .xlsx; старий .xls треба пересберегти в Excel як .xlsx
+    if not uploaded.name.lower().endswith('.xlsx'):
+        messages.error(request, 'Допускаються тільки файли .xlsx. Файл .xls пересбережіть в Excel як .xlsx.')
         return render(request, 'warehouse/import_materials.html')
 
     try:

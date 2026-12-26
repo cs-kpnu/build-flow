@@ -87,9 +87,9 @@
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
                 <div class="mb-4">
-                    <label class="form-label fw-bold">Файл Excel (.xlsx або .xls)</label>
+                    <label class="form-label fw-bold">Файл Excel (.xlsx)</label>
                     <input type="file" name="excel_file" class="form-control form-control-lg"
-                           accept=".xlsx,.xls" required>
+                           accept=".xlsx" required>
                     <div class="form-text">Максимальний розмір: 5 МБ. Перший рядок — заголовки.</div>
                 </div>
                 <button type="submit" class="btn btn-success btn-lg px-4">
