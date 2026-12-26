@@ -5,7 +5,7 @@ from django.utils import timezone
 from datetime import timedelta
 from ..models import Transaction, Order, StageLimit, Material
 # Імпортуємо правильні функції з utils
-from .utils import get_user_warehouses, get_warehouse_balance
+from .utils import get_user_warehouses, get_warehouse_balance, restrict_warehouses_qs
 
 @login_required
 def project_dashboard(request):
@@ -22,13 +22,16 @@ def project_dashboard(request):
     # 1. Гроші (Витрати)
     # Виключаємо трансфери, якщо вони не мають бути у витратах (зазвичай OUT без group_id + LOSS)
     # Але тут для спрощення беремо загальні OUT/LOSS
-    total_spent = Transaction.objects.filter(transaction_type__in=['OUT', 'LOSS']).aggregate(
+    # Не-staff бачить лише дані своїх складів
+    user_txs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+
+    total_spent = user_txs.filter(transaction_type__in=['OUT', 'LOSS']).aggregate(
         s=Sum(spent_expr)
     )['s'] or 0
     
     # 2. Витрати за місяць
-    start_month = timezone.now().replace(day=1)
-    spent_this_month = Transaction.objects.filter(
+    start_month = timezone.localdate().replace(day=1)
+    spent_this_month = user_txs.filter(
         transaction_type__in=['OUT', 'LOSS'], 
         date__gte=start_month
     ).aggregate(s=Sum(spent_expr))['s'] or 0
@@ -58,7 +61,9 @@ def project_dashboard(request):
     # 4. Бетонування (KPI) - Приклад
     concrete_stages = []
     # Беремо ліміти для етапів
-    limits = StageLimit.objects.select_related('stage', 'material').all().order_by('stage__id')[:6]
+    limits = restrict_warehouses_qs(
+        StageLimit.objects.select_related('stage', 'material'), request.user, 'stage__warehouse'
+    ).order_by('stage__id')[:6]
     
     for l in limits:
         fact = Transaction.objects.filter(
@@ -78,7 +83,7 @@ def project_dashboard(request):
 
     # 5. Останні події
     recent_logs = []
-    last_txs = Transaction.objects.select_related('created_by', 'material').order_by('-created_at')[:5]
+    last_txs = user_txs.select_related('created_by', 'material').order_by('-created_at')[:5]
     for tx in last_txs:
         t_type = "Переміщення" if tx.transfer_group_id else tx.get_transaction_type_display()
         

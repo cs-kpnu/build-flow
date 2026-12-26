@@ -4,6 +4,9 @@ from django.contrib import messages
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+import datetime
 from django.http import HttpResponseForbidden, JsonResponse, HttpResponse
 from django.db.models import Q
 import json
@@ -17,12 +20,22 @@ from ..forms import OrderForm, OrderItemFormSet
 from ..services import inventory
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
-from .utils import log_audit, check_access, capture_order_snapshot, compute_order_diff
+from .utils import log_audit, check_access, capture_order_snapshot, compute_order_diff, restrict_warehouses_qs
 from ..decorators import rate_limit, staff_required
 
 # ==============================================================================
 # СПИСОК ЗАЯВОК (ORDER LIST)
 # ==============================================================================
+
+def _parse_date(value):
+    """Безпечно парсить дату з GET-параметра. Повертає None при помилці."""
+    if not value:
+        return None
+    try:
+        return datetime.date.fromisoformat(str(value).strip())
+    except (ValueError, TypeError):
+        return None
+
 
 @login_required
 def order_list(request):
@@ -34,6 +47,8 @@ def order_list(request):
     orders = Order.objects.select_related('warehouse', 'created_by', 'source_warehouse') \
                           .prefetch_related('items__material') \
                           .order_by('-created_at')
+    # Не-staff бачить лише заявки своїх складів (як в інших списках)
+    orders = restrict_warehouses_qs(orders, request.user)
 
     # Фільтрація по статусу
     status = request.GET.get('status')
@@ -41,8 +56,9 @@ def order_list(request):
         orders = orders.filter(status=status)
 
     # Фільтрація по датах
-    date_from = request.GET.get('date_from')
-    date_to = request.GET.get('date_to')
+    # Некоректна дата в GET більше не дає 500, а просто ігнорується
+    date_from = _parse_date(request.GET.get('date_from'))
+    date_to = _parse_date(request.GET.get('date_to'))
     if date_from:
         orders = orders.filter(created_at__date__gte=date_from)
     if date_to:
@@ -179,6 +195,7 @@ def edit_order(request, pk):
     })
 
 @login_required
+@require_POST
 def delete_order(request, pk):
     """
     М'яке видалення заявки (переміщення до кошика).
@@ -231,6 +248,12 @@ def mark_order_shipped(request, pk):
     order = get_object_or_404(Order, pk=pk)
     
     if request.method == 'POST':
+        # Відправити можна лише заявку в закупівлі. Інакше, наприклад, вже
+        # прийняту заявку можна було б повернути в 'transit' і прийняти вдруге.
+        if order.status != 'purchasing':
+            messages.error(request, f"Заявку #{order.id} не можна відправити — статус: {order.get_status_display()}.")
+            return redirect('logistics_monitor')
+
         # Тут можна обробити дані водія/авто з форми
         driver_phone = request.POST.get('driver_phone')
         vehicle_number = request.POST.get('vehicle_number')
@@ -319,8 +342,13 @@ def check_order_duplicates(request):
     """
     AJAX: Перевіряє, чи не створювали схожу заявку на цей склад недавно.
     """
-    wh_id = request.GET.get('warehouse')
-    if not wh_id: return JsonResponse({'exists': False})
+    try:
+        wh_id = int(request.GET.get('warehouse', ''))
+    except (TypeError, ValueError):
+        return JsonResponse({'exists': False})
+    # Не показуємо заявки складів, до яких користувач не має доступу
+    if not check_access(request.user, wh_id):
+        return JsonResponse({'exists': False})
 
     # Шукаємо заявки за останні 3 дні
     three_days_ago = timezone.now() - timezone.timedelta(days=3)
@@ -407,6 +435,7 @@ def trash_view(request):
 
 
 @staff_required
+@require_POST
 def restore_order(request, pk):
     """Відновлення заявки з кошика."""
     order = Order.all_objects.filter(pk=pk, is_deleted=True).first()
@@ -435,17 +464,23 @@ def delete_order_permanent(request, pk):
 
 
 @staff_required
+@require_POST
 def delete_transaction(request, pk):
     """М'яке видалення транзакції (переміщення до кошика)."""
     txn = get_object_or_404(Transaction, pk=pk)
     log_audit(request, 'DELETE', txn, old_val=f"Transaction #{txn.id} moved to trash")
     txn.delete()  # soft delete
     messages.success(request, f"Транзакцію #{txn.id} переміщено до кошика.")
-    next_url = request.POST.get('next') or request.GET.get('next') or 'index'
-    return redirect(next_url)
+    next_url = request.POST.get('next')
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(next_url)
+    return redirect('index')
 
 
 @staff_required
+@require_POST
 def restore_transaction(request, pk):
     """Відновлення транзакції з кошика."""
     txn = Transaction.all_objects.filter(pk=pk, is_deleted=True).first()
