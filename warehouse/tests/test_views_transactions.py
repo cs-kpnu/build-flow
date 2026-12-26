@@ -105,11 +105,28 @@ class AddTransactionViewTests(BaseTestCase):
         self.assertEqual(resp.status_code, 200)
 
     def test_post_in_creates_transaction_and_redirects(self):
-        self.login_foreman()
+        self.login_staff()
         initial_count = Transaction.objects.count()
         resp = self.client.post(reverse('add_transaction'), self._post_data('IN'))
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(Transaction.objects.count(), initial_count + 1)
+
+    def test_foreman_cannot_post_manual_incoming(self):
+        self.login_foreman()
+        initial_count = Transaction.objects.count()
+        resp = self.client.post(reverse('add_transaction'), self._post_data('IN'))
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(Transaction.objects.count(), initial_count)
+
+    def test_foreman_incoming_does_not_change_avg_price(self):
+        self.mat_cement.refresh_from_db()
+        before = self.mat_cement.current_avg_price
+        self.login_foreman()
+        data = self._post_data('IN', qty='1.000')
+        data['price'] = '1000000'
+        self.client.post(reverse('add_transaction'), data)
+        self.mat_cement.refresh_from_db()
+        self.assertEqual(self.mat_cement.current_avg_price, before)
 
     def test_post_out_within_stock_creates_transaction(self):
         self.login_foreman()

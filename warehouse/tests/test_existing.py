@@ -602,8 +602,9 @@ class RegressionCriticalFlowsTests(TestCase):
 
         # Використовуємо view add_transaction, яка викликає log_audit
         url = reverse('add_transaction')
+        # Ручний прихід доступний лише менеджеру, тому для звичайного користувача перевіряємо списання
         data = {
-            'transaction_type': 'IN',
+            'transaction_type': 'OUT',
             'warehouse': self.wh_1.id,
             'material': self.mat.id,
             'quantity': '5.000',
