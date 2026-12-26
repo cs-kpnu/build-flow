@@ -1,0 +1,34 @@
+"""
+Середньозважена ціна рахується лише по закупівлях, без переміщень.
+"""
+from decimal import Decimal
+
+from warehouse.services import inventory
+from warehouse.tests.base import BaseTestCase
+
+
+class AvgPriceIgnoresTransfersTests(BaseTestCase):
+
+    def test_transfer_does_not_skew_average(self):
+        inventory.create_incoming(self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal('10.00'))
+        inventory.create_transfer(
+            user=self.staff_user, material=self.mat_cement,
+            source_warehouse=self.wh_main, target_warehouse=self.wh_site, quantity=100,
+        )
+        inventory.create_incoming(self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal('20.00'))
+        self.mat_cement.refresh_from_db()
+        # (100*10 + 100*20) / 200 = 15; з переміщенням було б (1000+1000+2000)/300 = 13.33
+        self.assertEqual(self.mat_cement.current_avg_price, Decimal('15.00'))
+
+    def test_transfer_order_receipt_does_not_skew_average(self):
+        from warehouse.models import Order, OrderItem
+        inventory.create_incoming(self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal('10.00'))
+        order = Order.objects.create(
+            warehouse=self.wh_site, source_warehouse=self.wh_main,
+            status='transit', created_by=self.staff_user,
+        )
+        item = OrderItem.objects.create(order=order, material=self.mat_cement, quantity=Decimal('50'))
+        inventory.process_order_receipt(order, {item.id: '50'}, self.staff_user)
+        inventory.create_incoming(self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal('20.00'))
+        self.mat_cement.refresh_from_db()
+        self.assertEqual(self.mat_cement.current_avg_price, Decimal('15.00'))

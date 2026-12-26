@@ -171,8 +171,12 @@ class Material(models.Model):
             # Блокуємо рядок матеріалу для оновлення
             locked_material = Material.objects.select_for_update().get(pk=self.pk)
 
-            # Беремо всі приходи (IN)
-            in_txs = locked_material.transactions.filter(transaction_type='IN')
+            # Беремо приходи (IN) від закупівель. Прихід по переміщенню між складами
+            # (transfer_group_id) — це той самий товар за поточною ціною, а не нова закупівля:
+            # якщо його рахувати, вага старої ціни штучно зростає.
+            in_txs = locked_material.transactions.filter(
+                transaction_type='IN', transfer_group_id__isnull=True
+            )
 
             # Агрегуємо: sum(qty * price), sum(qty)
             aggregates = in_txs.aggregate(
