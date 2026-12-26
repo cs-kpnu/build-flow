@@ -223,19 +223,18 @@ else:
 # --- CACHING ---
 
 # Локальний кеш для development, Redis для production (опційно)
+_CACHE_BACKEND = os.getenv('CACHE_BACKEND', 'django.core.cache.backends.locmem.LocMemCache')
 CACHES = {
     'default': {
-        'BACKEND': os.getenv(
-            'CACHE_BACKEND',
-            'django.core.cache.backends.locmem.LocMemCache'
-        ),
+        'BACKEND': _CACHE_BACKEND,
         'LOCATION': os.getenv('CACHE_LOCATION', 'unique-snowflake'),
         'TIMEOUT': 300,  # 5 хвилин за замовчуванням
-        'OPTIONS': {
-            'MAX_ENTRIES': 1000
-        }
     }
 }
+# MAX_ENTRIES підтримують лише локальні бекенди (LocMem, файловий, БД).
+# RedisCache передає OPTIONS у клієнт redis, і невідомий параметр ламає підключення.
+if 'redis' not in _CACHE_BACKEND.lower():
+    CACHES['default']['OPTIONS'] = {'MAX_ENTRIES': 1000}
 
 
 # Налаштування для завантаження файлів (фото)

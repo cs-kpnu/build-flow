@@ -79,7 +79,7 @@ def order_list(request):
                 order.get_status_display(),
                 order.get_priority_display(),
                 order.created_by.get_full_name() if order.created_by else "—",
-                order.items.count(),
+                len(order.items.all()),
                 float(total_sum),
             ])
         filename = f"Orders_{timezone.now().strftime('%Y-%m-%d')}.xlsx"

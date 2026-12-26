@@ -6,7 +6,7 @@ import json
 from decimal import Decimal
 from ..models import StageLimit, Transaction
 from ..services.excel_utils import create_excel_response
-from .utils import restrict_warehouses_qs
+from .utils import restrict_warehouses_qs, get_stage_fact_map
 
 @login_required
 def concrete_analytics(request):
@@ -31,14 +31,13 @@ def concrete_analytics(request):
     chart_plan_data = []
     chart_fact_data = []
     
+    # Один запит на всі ліміти замість окремого запиту на кожен
+    limits = list(limits)
+    fact_map = get_stage_fact_map(limits)
+
     for limit in limits:
         # Рахуємо фактичне відпрацювання
-        fact_spent = Transaction.objects.filter(
-            warehouse=limit.stage.warehouse,
-            material=limit.material,
-            transaction_type='OUT',
-            stage=limit.stage
-        ).aggregate(s=Sum('quantity'))['s'] or Decimal("0.000")
+        fact_spent = fact_map.get((limit.stage_id, limit.material_id), Decimal("0.000"))
         
         plan = limit.planned_quantity
         fact = fact_spent

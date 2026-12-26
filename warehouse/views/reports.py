@@ -571,10 +571,16 @@ def objects_comparison(request):
         output_field=DecimalField(max_digits=14, decimal_places=2)
     )
 
+    # Реальні витрати (без переміщень) по всіх складах одним запитом
+    warehouses = list(warehouses)
+    spent_by_wh = {
+        row['warehouse_id']: row['s']
+        for row in work_writeoffs_qs(Transaction.objects.filter(warehouse__in=warehouses))
+        .values('warehouse_id').annotate(s=Sum(spent_expr))
+    }
+
     for wh in warehouses:
-        # Використовуємо work_writeoffs_qs, щоб рахувати тільки РЕАЛЬНІ витрати, а не переміщення
-        # Тут не треба restrict_warehouses_qs, бо ми вже ітеруємось по дозволених складах
-        spent = work_writeoffs_qs(Transaction.objects.filter(warehouse=wh)).aggregate(s=Sum(spent_expr))['s'] or Decimal("0.00")
+        spent = spent_by_wh.get(wh.id) or Decimal("0.00")
         
         data.append({
             'name': wh.name,

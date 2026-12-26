@@ -172,6 +172,34 @@ def get_multi_warehouse_balance(warehouses):
     return result
 
 
+def get_stage_fact_map(limits):
+    """
+    Фактичні списання (OUT) для набору лімітів етапів одним запитом.
+    Повертає {(stage_id, material_id): Decimal}. Враховуються лише списання
+    зі складу самого етапу, як і в попередній версії з запитом на кожен ліміт.
+    """
+    limits = list(limits)
+    if not limits:
+        return {}
+    stage_ids = {l.stage_id for l in limits}
+    material_ids = {l.material_id for l in limits}
+    stage_wh = {l.stage_id: l.stage.warehouse_id for l in limits}
+
+    rows = Transaction.objects.filter(
+        transaction_type='OUT',
+        stage_id__in=stage_ids,
+        material_id__in=material_ids,
+    ).values('stage_id', 'material_id', 'warehouse_id').annotate(s=Sum('quantity'))
+
+    result = {}
+    for row in rows:
+        if stage_wh.get(row['stage_id']) != row['warehouse_id']:
+            continue
+        key = (row['stage_id'], row['material_id'])
+        result[key] = result.get(key, Decimal("0.000")) + (row['s'] or Decimal("0.000"))
+    return result
+
+
 def get_stock_json(user=None):
     """
     Повертає JSON з залишками по всіх складах.
