@@ -25,7 +25,6 @@ DESKTOP_PAGES = [
     ("04_order_detail.png", "__latest_order__", True),
     ("05_warehouse_stock.png", "/warehouse/1/", True),
     ("06_project_dashboard.png", "/dashboard/project/", True),
-    ("07_rebar_report.png", "/reports/rebar/", True),
 ]
 
 
