@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 from ..models import StageLimit, Transaction
 from ..services.excel_utils import create_excel_response
+from .utils import restrict_warehouses_qs
 
 @login_required
 def mechanisms_analytics(request):
@@ -19,6 +20,8 @@ def mechanisms_analytics(request):
     limits = StageLimit.objects.filter(
         material__category__name__icontains='техніка'
     ).select_related('stage', 'material', 'stage__warehouse', 'material__category').order_by('stage__name')
+    # Не-staff бачить лише етапи своїх складів
+    limits = restrict_warehouses_qs(limits, request.user, 'stage__warehouse')
     
     report_data = []
     total_plan = Decimal("0.000")

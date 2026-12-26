@@ -274,6 +274,10 @@ def order_approve(request, pk):
     enforce_warehouse_access_or_404(request.user, order.warehouse)
 
     if request.method == 'POST':
+        if order.status not in ('new', 'rfq'):
+            messages.error(request, f"Погодити можна лише нову заявку. Поточний статус: {order.get_status_display()}.")
+            return redirect('manager_order_detail', pk=pk)
+
         old_status = order.get_status_display()
         order.status = 'approved'
         order._actor = request.user
@@ -307,6 +311,10 @@ def order_reject(request, pk):
     enforce_warehouse_access_or_404(request.user, order.warehouse)
 
     if request.method == 'POST':
+        if order.status in ('completed', 'rejected'):
+            messages.error(request, f"Заявку вже закрито ({order.get_status_display()}), відхилити її не можна.")
+            return redirect('manager_order_detail', pk=pk)
+
         reason = request.POST.get('reason', 'Без пояснення')
         old_status = order.get_status_display()
         order.status = 'rejected'
