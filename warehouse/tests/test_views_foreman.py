@@ -5,10 +5,9 @@ Tests for views/foreman.py:
   - writeoff_history_view
   - delivery_history_view
 """
-from django.test import TestCase
 from django.urls import reverse
 
-from warehouse.models import Order, OrderComment, Transaction
+from warehouse.models import OrderComment
 from warehouse.services import inventory
 from warehouse.tests.base import BaseTestCase
 

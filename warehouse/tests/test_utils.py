@@ -9,11 +9,10 @@ Tests for warehouse/views/utils.py:
 """
 import json
 from decimal import Decimal
-from django.test import TestCase, RequestFactory
+from django.test import RequestFactory
 from django.urls import reverse
 
 from warehouse.models import Transaction, Order, AuditLog
-from warehouse.services import inventory
 from warehouse.views.utils import (
     restrict_warehouses_qs,
     get_multi_warehouse_balance,
@@ -131,7 +130,7 @@ class GetStockJsonTests(BaseTestCase):
 
     def test_json_contains_items_dict(self):
         result = json.loads(get_stock_json(self.staff_user))
-        for wh_id, wh_data in result.items():
+        for _wh_id, wh_data in result.items():
             self.assertIn('name', wh_data)
             self.assertIn('items', wh_data)
 
@@ -141,7 +140,7 @@ class LogAuditTests(BaseTestCase):
 
     def test_creates_audit_log_entry(self):
         self.login_staff()
-        resp = self.client.get(reverse('manager_dashboard'))
+        self.client.get(reverse('manager_dashboard'))
         # Manually call log_audit via a POST to add_transaction (which internally calls it)
         # Instead, directly call log_audit with a fake request
         factory = RequestFactory()

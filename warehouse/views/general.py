@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.http import JsonResponse, HttpResponse
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
-from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.http import require_GET
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.core.paginator import Paginator
@@ -35,55 +35,55 @@ def index(request):
     Визначає роль користувача і відображає відповідний дашборд.
     """
     user_warehouses = get_user_warehouses(request.user)
-    
+
     # Базовий контекст
     context = {
         'warehouses': user_warehouses,
         'now': timezone.now()
     }
-    
+
     # --- ЛОГІКА ДЛЯ ПРОРАБА (Non-Staff) ---
     if not request.user.is_staff:
         context['role'] = 'foreman'
-        
+
         # Перевіряємо, чи вибрано активний склад в сесії
         active_wh_id = request.session.get('active_warehouse_id')
         active_wh = None
-        
+
         if active_wh_id:
             try:
                 active_wh = user_warehouses.get(pk=active_wh_id)
             except Warehouse.DoesNotExist:
                 pass
-        
+
         # Якщо склад не вибрано або він недоступний, беремо перший доступний
         if not active_wh and user_warehouses.exists():
             active_wh = user_warehouses.first()
             request.session['active_warehouse_id'] = active_wh.id
-            
+
         context['active_warehouse'] = active_wh
-        
+
         # Розрахунок метрик для дашборда (items_count, total_value)
         # Логіка ідентична foreman_storage_view
         items_count = 0
         total_value = Decimal("0.00")
-        
+
         if active_wh:
             # Отримуємо баланс: {Material: Decimal(qty)}
             balance_map = get_warehouse_balance(active_wh)
-            
+
             for material, qty in balance_map.items():
                 if qty > 0: # Враховуємо тільки позитивні залишки
                     items_count += 1
-                    
+
                     # Ціна та сума
                     avg_price = material.current_avg_price or Decimal("0.00")
                     sum_val = (qty * avg_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                     total_value += sum_val
-        
+
         context['items_count'] = items_count
         context['total_value'] = total_value
-        
+
         # Останні активні заявки для цього складу
         if active_wh:
             context['my_orders'] = Order.objects.filter(
@@ -92,7 +92,7 @@ def index(request):
              .select_related('created_by') \
              .prefetch_related('items__material') \
              .order_by('-updated_at')[:5]
-            
+
         return render(request, 'warehouse/index.html', context)
 
     # --- ЛОГІКА ДЛЯ МЕНЕДЖЕРА/АДМІНА (Staff) ---
@@ -114,7 +114,7 @@ def profile_view(request):
     if request.method == 'POST':
         u_form = UserUpdateForm(request.POST, instance=request.user)
         p_form = ProfileUpdateForm(request.POST, request.FILES, instance=request.user.profile)
-        
+
         if u_form.is_valid() and p_form.is_valid():
             u_form.save()
             p_form.save()
@@ -125,7 +125,7 @@ def profile_view(request):
         # Переконаємось, що профіль існує (сигнали повинні були створити його, але для надійності)
         if not hasattr(request.user, 'profile'):
             UserProfile.objects.create(user=request.user)
-            
+
         p_form = ProfileUpdateForm(instance=request.user.profile)
 
     context = {
@@ -151,7 +151,7 @@ def change_password_view(request):
             messages.error(request, 'Виправте помилки нижче.')
     else:
         form = PasswordChangeForm(request.user)
-        
+
     return render(request, 'warehouse/password_change_form.html', {'form': form})
 
 
@@ -170,7 +170,7 @@ def switch_active_warehouse(request, pk):
         messages.success(request, f"🏢 Активний об'єкт змінено на: {warehouse.name}")
     else:
         messages.error(request, "⛔ У вас немає доступу до цього складу.")
-        
+
     referer = request.META.get('HTTP_REFERER', '')
     if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
         return redirect(referer)
@@ -188,18 +188,18 @@ def material_list(request):
     """
     query = request.GET.get('q', '')
     materials_list = Material.objects.all().select_related('category').order_by('name')
-    
+
     if query:
         materials_list = materials_list.filter(
-            Q(name__icontains=query) | 
+            Q(name__icontains=query) |
             Q(article__icontains=query) |
             Q(characteristics__icontains=query)
         )
-        
+
     paginator = Paginator(materials_list, 20) # 20 матеріалів на сторінку
     page_number = request.GET.get('page')
     materials = paginator.get_page(page_number)
-    
+
     return render(request, 'warehouse/material_list.html', {
         'materials': materials,
         'page_title': 'Довідник матеріалів'
@@ -213,7 +213,7 @@ def material_detail(request, pk):
     Показує загальні залишки по всіх складах та історію руху.
     """
     material = get_object_or_404(Material, pk=pk)
-    
+
     # 1. Рахуємо залишки по складах (тільки доступні користувачу, або всі для менеджера)
     warehouses = get_user_warehouses(request.user)
     stock_distribution = []
@@ -238,10 +238,10 @@ def material_detail(request, pk):
                 'quantity': round(qty, 2)
             })
             total_quantity += qty
-            
+
     # 2. Оціночна вартість
     total_value = float(total_quantity) * float(material.current_avg_price or 0)
-    
+
     # 3. Історія операцій (останні 50)
     # Фільтруємо транзакції тільки по доступних складах
     transactions = Transaction.objects.filter(
@@ -272,7 +272,7 @@ def load_stages(request):
     """
     warehouse_id = request.GET.get('warehouse_id')
     stages = []
-    
+
     if warehouse_id:
         try:
             wh_id_int = int(warehouse_id)
@@ -281,7 +281,7 @@ def load_stages(request):
                 stages = list(qs.values('id', 'name'))
         except (ValueError, TypeError) as e:
             logger.debug(f"load_stages: некоректний warehouse_id {warehouse_id!r}: {e}")
-            
+
     return JsonResponse(stages, safe=False)
 
 @login_required
@@ -294,10 +294,10 @@ def ajax_materials(request):
     """
     query = request.GET.get('q', '')
     materials = Material.objects.all().order_by('name')
-    
+
     if query:
         materials = materials.filter(name__icontains=query)
-    
+
     # Повертаємо топ-50 результатів
     results = list(materials.values('id', 'name')[:50])
     return JsonResponse(results, safe=False)
@@ -345,7 +345,7 @@ def import_materials_template(request):
     thin = Side(style='thin', color='CCCCCC')
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    for col_idx, (header, width) in enumerate(zip(headers, col_widths), start=1):
+    for col_idx, (header, width) in enumerate(zip(headers, col_widths, strict=False), start=1):
         cell = ws.cell(row=1, column=col_idx, value=header)
         cell.font = _HEADER_STYLE['font']
         cell.fill = _HEADER_STYLE['fill']
@@ -457,7 +457,7 @@ def import_materials(request):
     row_errors = []
 
     for row_num, row in enumerate(rows[1:], start=2):
-        def get_col(key):
+        def get_col(key, row=row):
             idx = col_map.get(key)
             if idx is None:
                 return None

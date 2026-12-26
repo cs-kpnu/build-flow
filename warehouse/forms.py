@@ -2,8 +2,7 @@ from django import forms
 from django.contrib.auth.models import User
 from django.forms import inlineformset_factory
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator
-from django.db.models import Sum, Case, When, F, DecimalField
+from django.db.models import Sum
 from decimal import Decimal
 from django.urls import reverse
 
@@ -55,8 +54,8 @@ def validate_image_file(file):
             img = Image.open(file)
             img.verify()
             file.seek(0)
-        except Exception:
-            raise ValidationError("Файл не є дійсним зображенням або має пошкоджений вміст.")
+        except Exception as exc:
+            raise ValidationError("Файл не є дійсним зображенням або має пошкоджений вміст.") from exc
 
 # ==============================================================================
 # 1. ФОРМИ ТРАНЗАКЦІЙ (INVENTORY MOVEMENT)
@@ -70,15 +69,15 @@ class TransactionForm(forms.ModelForm):
     TYPE_CHOICES = [
         ('OUT', '🛠️ Витрата на роботи'),
         ('LOSS', '🗑️ Бій / Псування / Втрата'),
-        ('IN', '🟢 Прихід (Коригування/Залишок)'), 
+        ('IN', '🟢 Прихід (Коригування/Залишок)'),
     ]
-    
+
     transaction_type = forms.ChoiceField(
-        choices=TYPE_CHOICES, 
+        choices=TYPE_CHOICES,
         label="Що відбувається?",
         widget=forms.Select(attrs={'class': 'form-select', 'id': 'type-select'})
     )
-    
+
     # Явне визначення поля матеріалу для гарантованого завантаження списку
     material = forms.ModelChoiceField(
         queryset=Material.objects.all().order_by('name'),
@@ -88,9 +87,9 @@ class TransactionForm(forms.ModelForm):
 
     # Використовуємо DecimalField для точності
     quantity = forms.DecimalField(
-        min_value=Decimal("0.001"), 
-        max_digits=14, 
-        decimal_places=3, 
+        min_value=Decimal("0.001"),
+        max_digits=14,
+        decimal_places=3,
         label="Кількість",
         widget=forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control'})
     )
@@ -118,14 +117,14 @@ class TransactionForm(forms.ModelForm):
         if photo:
             validate_image_file(photo)
         return photo
-        
+
     def clean(self):
         cleaned_data = super().clean()
         t_type = cleaned_data.get('transaction_type')
         qty = cleaned_data.get('quantity')
         material = cleaned_data.get('material')
         warehouse = cleaned_data.get('warehouse')
-        
+
         stage = cleaned_data.get('stage')
         if stage:
             if t_type != 'OUT':
@@ -139,16 +138,16 @@ class TransactionForm(forms.ModelForm):
             in_qty = Transaction.objects.filter(
                 material=material, warehouse=warehouse, transaction_type='IN'
             ).aggregate(s=Sum('quantity'))['s'] or Decimal("0")
-            
+
             out_loss_qty = Transaction.objects.filter(
                 material=material, warehouse=warehouse, transaction_type__in=['OUT', 'LOSS']
             ).aggregate(s=Sum('quantity'))['s'] or Decimal("0")
-            
+
             current_stock = in_qty - out_loss_qty
-            
+
             if qty > current_stock:
                 raise ValidationError(f"Недостатньо товару на складі! Доступно: {current_stock} {material.unit}")
-                
+
         return cleaned_data
 
 # ==============================================================================
@@ -209,9 +208,9 @@ class OrderItemForm(forms.ModelForm):
         widget=forms.Select(attrs={'class': 'form-select tom-select'}) # Клас для TomSelect JS
     )
     quantity = forms.DecimalField(
-        min_value=Decimal("0.001"), 
-        max_digits=14, 
-        decimal_places=3, 
+        min_value=Decimal("0.001"),
+        max_digits=14,
+        decimal_places=3,
         widget=forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control'})
     )
 
@@ -228,9 +227,9 @@ class OrderItemForm(forms.ModelForm):
 
 # FormSet для редагування списку товарів у заявці
 OrderItemFormSet = inlineformset_factory(
-    Order, OrderItem, 
+    Order, OrderItem,
     form=OrderItemForm,
-    extra=1, 
+    extra=1,
     can_delete=True
 )
 
@@ -304,15 +303,15 @@ class PeriodReportForm(forms.Form):
         widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'})
     )
     warehouse = forms.ModelChoiceField(
-        queryset=Warehouse.objects.all(), 
-        required=False, 
+        queryset=Warehouse.objects.all(),
+        required=False,
         label="Склад",
         widget=forms.Select(attrs={'class': 'form-select'}),
         empty_label="-- Всі склади --"
     )
     category = forms.ModelChoiceField(
-        queryset=Category.objects.all(), 
-        required=False, 
+        queryset=Category.objects.all(),
+        required=False,
         label="Категорія",
         widget=forms.Select(attrs={'class': 'form-select'}),
         empty_label="-- Всі категорії --"

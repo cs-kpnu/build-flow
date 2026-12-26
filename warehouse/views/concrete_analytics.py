@@ -1,10 +1,8 @@
 from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
-from django.db.models import Sum
 from django.utils import timezone
-import json
 from decimal import Decimal
-from ..models import StageLimit, Transaction
+from ..models import StageLimit
 from ..services.excel_utils import create_excel_response
 from .utils import restrict_warehouses_qs, get_stage_fact_map
 
@@ -21,16 +19,16 @@ def concrete_analytics(request):
     ).select_related('stage', 'material', 'stage__warehouse', 'material__category').order_by('stage__name')
     # Не-staff бачить лише етапи своїх складів
     limits = restrict_warehouses_qs(limits, request.user, 'stage__warehouse')
-    
+
     report_data = []
     total_plan = Decimal("0.000")
     total_fact = Decimal("0.000")
-    
+
     # Дані для графіка
     chart_labels = []
     chart_plan_data = []
     chart_fact_data = []
-    
+
     # Один запит на всі ліміти замість окремого запиту на кожен
     limits = list(limits)
     fact_map = get_stage_fact_map(limits)
@@ -38,29 +36,29 @@ def concrete_analytics(request):
     for limit in limits:
         # Рахуємо фактичне відпрацювання
         fact_spent = fact_map.get((limit.stage_id, limit.material_id), Decimal("0.000"))
-        
+
         plan = limit.planned_quantity
         fact = fact_spent
         diff = plan - fact
-        
+
         status = 'ok'
-        if diff < 0: 
+        if diff < 0:
             status = 'over'
-        elif plan > 0 and diff < (plan * Decimal("0.1")): 
+        elif plan > 0 and diff < (plan * Decimal("0.1")):
             status = 'warning'
-        
+
         percent = (fact / plan * 100) if plan > 0 else 0
-        
+
         # ВИПРАВЛЕННЯ: Безпечне отримання типу конструкції
         # Оскільки поля construct_type немає в StageLimit, беремо його з категорії матеріалу або ставимо дефолт
         c_type_name = "Загальнобуд."
-        
+
         # Спроба отримати з пов'язаних полів, якщо вони існують
         if hasattr(limit, 'construct_type'):
             c_type_name = limit.construct_type
         elif limit.material.category:
             c_type_name = limit.material.category.name
-        
+
         report_data.append({
             'warehouse': limit.stage.warehouse.name,
             'stage': limit.stage.name,
@@ -74,7 +72,7 @@ def concrete_analytics(request):
             'status': status,
             'type': c_type_name
         })
-        
+
         total_plan += plan
         total_fact += fact
 

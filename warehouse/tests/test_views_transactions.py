@@ -5,12 +5,9 @@ Tests for views/transactions.py:
   - add_transaction
   - add_transfer
 """
-from decimal import Decimal
-from django.test import TestCase
 from django.urls import reverse
 
 from warehouse.models import Transaction
-from warehouse.services import inventory
 from warehouse.tests.base import BaseTestCase
 
 
@@ -215,7 +212,7 @@ class AddTransferViewTests(BaseTestCase):
 
     def test_post_source_equals_target_shows_error(self):
         self.login_foreman()
-        resp = self.client.post(
+        self.client.post(
             reverse('add_transfer'),
             self._post_transfer(source=self.wh_main, target=self.wh_main)
         )

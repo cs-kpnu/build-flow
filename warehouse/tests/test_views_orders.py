@@ -10,13 +10,10 @@ Tests for views/orders.py:
   - check_order_duplicates
   - print_order_pdf
 """
-from decimal import Decimal
-from django.test import TestCase
 from django.urls import reverse
 from django.core.cache import cache
 
-from warehouse.models import Order, OrderItem, Transaction
-from warehouse.services import inventory
+from warehouse.models import Order, Transaction
 from warehouse.tests.base import BaseTestCase
 
 

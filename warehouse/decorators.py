@@ -1,9 +1,7 @@
 from functools import wraps
-from django.contrib.auth.decorators import user_passes_test, login_required
 from django.core.exceptions import PermissionDenied
 from django.http import JsonResponse
 from django.core.cache import cache
-import time
 
 
 def rate_limit(requests_per_minute=60, key_prefix='rl'):

@@ -1,7 +1,7 @@
-from django.db.models import Sum, Case, When, F, DecimalField, Value, Q
+from django.db.models import Sum, Q
 from django.http import Http404, JsonResponse
 from django.contrib.auth.decorators import login_required
-from ..models import Transaction, Warehouse, Material, AuditLog, UserProfile
+from ..models import Transaction, Warehouse, Material, AuditLog
 from ..services.cache_utils import get_user_warehouse_ids, get_materials_for_select
 import json
 from decimal import Decimal
@@ -29,12 +29,12 @@ def restrict_warehouses_qs(qs, user, warehouse_field='warehouse'):
     """
     if user.is_superuser or user.is_staff:
         return qs
-        
+
     allowed_whs = get_allowed_warehouses(user)
-    
+
     # Формуємо фільтр динамічно: warehouse__in=allowed_whs
     filter_kwargs = {f"{warehouse_field}__in": allowed_whs}
-    
+
     return qs.filter(**filter_kwargs)
 
 def enforce_warehouse_access_or_404(user, warehouse):
@@ -45,9 +45,9 @@ def enforce_warehouse_access_or_404(user, warehouse):
     # Якщо warehouse передано як ID, дістаємо об'єкт (або перевіряємо ID в allowed)
     # Але для спрощення припускаємо, що це об'єкт.
     # Якщо це ID, треба спочатку отримати об'єкт або перевірити входження ID.
-    
+
     allowed = get_allowed_warehouses(user)
-    
+
     # Перевірка: чи є цей склад у дозволених
     if not allowed.filter(pk=warehouse.pk).exists():
         raise Http404("Склад не знайдено або доступ заборонено.")
@@ -86,7 +86,7 @@ def work_writeoffs_qs(qs):
     """
     Фільтрує QuerySet, залишаючи тільки реальні операційні витрати/списання.
     ВИКЛЮЧАЄ переміщення (трансфери), навіть якщо вони мають тип OUT.
-    
+
     Залишаються:
     - OUT (Витрата на роботи)
     - LOSS (Бій/Втрата)
@@ -104,7 +104,7 @@ def get_warehouse_balance(warehouse):
     """
     Рахує залишки по складу.
     Формула: SUM(IN) - SUM(OUT) - SUM(LOSS).
-    
+
     Повертає словник {Material_Object: Decimal_quantity}.
     Використовує in_bulk для оптимізації запитів до БД.
     """
@@ -113,32 +113,32 @@ def get_warehouse_balance(warehouse):
         total_in=Sum('quantity', filter=Q(transaction_type='IN')),
         total_out=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
     )
-    
+
     # 2. Збираємо проміжні дані {material_id: qty}
     temp_balance = {}
     material_ids = []
-    
+
     for item in qs:
         in_qty = item['total_in'] or Decimal("0.000")
         out_qty = item['total_out'] or Decimal("0.000")
-        
+
         # Розрахунок залишку (Decimal)
         current_stock = in_qty - out_qty
-        
+
         mat_id = item['material']
         temp_balance[mat_id] = current_stock
         material_ids.append(mat_id)
-        
+
     # 3. Витягуємо об'єкти Material одним запитом (in_bulk)
     materials_map = Material.objects.in_bulk(material_ids)
-    
+
     # 4. Формуємо фінальний словник {Material: qty}
     balance = {}
     for mat_id, qty in temp_balance.items():
         if mat_id in materials_map:
             # Використовуємо об'єкт Material як ключ
             balance[materials_map[mat_id]] = qty
-        
+
     return balance
 
 def get_multi_warehouse_balance(warehouses):
@@ -181,9 +181,9 @@ def get_stage_fact_map(limits):
     limits = list(limits)
     if not limits:
         return {}
-    stage_ids = {l.stage_id for l in limits}
-    material_ids = {l.material_id for l in limits}
-    stage_wh = {l.stage_id: l.stage.warehouse_id for l in limits}
+    stage_ids = {lim.stage_id for lim in limits}
+    material_ids = {lim.material_id for lim in limits}
+    stage_wh = {lim.stage_id: lim.stage.warehouse_id for lim in limits}
 
     rows = Transaction.objects.filter(
         transaction_type='OUT',
@@ -296,17 +296,17 @@ def log_audit(request, action_type, affected_object=None, old_val=None, new_val=
         req_user = getattr(request, 'user', None)
         if req_user and getattr(req_user, 'is_authenticated', False):
             user = req_user
-        
+
         # 2. IP extraction (fail-safe)
         meta = getattr(request, 'META', {}) or {}
-        
+
         x_forwarded_for = meta.get('HTTP_X_FORWARDED_FOR')
         if x_forwarded_for:
             # Беремо перший IP зі списку проксі
             ip = x_forwarded_for.split(',')[0].strip()
         else:
             ip = meta.get('REMOTE_ADDR')
-    
+
     # 3. Smart creation: pass only allowed fields
     import logging
     logger = logging.getLogger('warehouse')
@@ -349,13 +349,13 @@ def enrich_transfers(queryset):
     Зв'язує пари транзакцій (OUT + IN) по transfer_group_id.
     """
     grouped_transfers = {}
-    
+
     # Беремо тільки транзакції з transfer_group_id
     transfers_raw = queryset.filter(transfer_group_id__isnull=False).select_related('warehouse', 'material', 'created_by').order_by('-created_at')
-    
+
     for tx in transfers_raw:
         gid = tx.transfer_group_id
-        
+
         if gid not in grouped_transfers:
             grouped_transfers[gid] = {
                 'id': str(gid),
@@ -371,14 +371,14 @@ def enrich_transfers(queryset):
                 'status_label': 'Виконано',
                 'status_class': 'success'
             }
-        
+
         # Визначаємо напрямок по типу IN/OUT
         # OUT - це джерело, IN - це призначення
         if tx.transaction_type == 'OUT':
             grouped_transfers[gid]['source_wh'] = tx.warehouse.name
         elif tx.transaction_type == 'IN':
             grouped_transfers[gid]['target_wh'] = tx.warehouse.name
-            
+
     return list(grouped_transfers.values())
 
 from ..decorators import rate_limit
@@ -391,7 +391,7 @@ def ajax_warehouse_stock(request, warehouse_id=None):
     AJAX API: Повертає залишки по конкретному складу.
     URL: /ajax/warehouse/<int:warehouse_id>/stock/ (REST-style)
     URL: /ajax/warehouse-stock/?warehouse_id=123 (Legacy support)
-    
+
     JSON Response:
     {
       "warehouse_id": 123,
@@ -404,16 +404,16 @@ def ajax_warehouse_stock(request, warehouse_id=None):
     # 1. Визначаємо warehouse_id з аргументів або GET-параметрів
     if warehouse_id is None:
         warehouse_id = request.GET.get('warehouse_id')
-    
+
     if not warehouse_id:
         return JsonResponse({'error': 'Missing warehouse_id'}, status=400)
-    
+
     try:
         wh_id_int = int(warehouse_id)
     except (TypeError, ValueError):
         # ВИПРАВЛЕНО: повертаємо 404 замість 400 для нечислового ID, щоб відповідати тестам
         return JsonResponse({'error': 'Invalid ID'}, status=404)
-        
+
     try:
         warehouse = Warehouse.objects.get(pk=wh_id_int)
         # Перевірка доступу
@@ -421,12 +421,12 @@ def ajax_warehouse_stock(request, warehouse_id=None):
     except (Warehouse.DoesNotExist, Http404):
         # Якщо склад не знайдено або немає доступу - повертаємо 404 (щоб не світити наявність)
         return JsonResponse({}, status=404)
-    
+
     # Розрахунок балансу
     balance_map = get_warehouse_balance(warehouse)
-    
+
     items = []
-    
+
     for mat, qty in balance_map.items():
         if qty != 0:
             items.append({
@@ -435,10 +435,10 @@ def ajax_warehouse_stock(request, warehouse_id=None):
                 "unit": mat.unit,
                 "qty": str(qty) # Серіалізуємо Decimal як рядок
             })
-    
+
     # Сортуємо список за назвою матеріалу
     items.sort(key=lambda x: x['name'])
-        
+
     return JsonResponse({
         "warehouse_id": warehouse.id,
         "items": items
@@ -450,7 +450,7 @@ def ajax_materials(request):
     """
     AJAX API: Пошук матеріалів (Autocomplete).
     URL: /ajax/materials/?q=term
-    
+
     JSON Response:
     {
       "items": [

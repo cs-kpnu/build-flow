@@ -1,9 +1,8 @@
 from django.contrib import admin
 from django.contrib.admin import TabularInline
-from django.db.models import Sum, Q
 from .models import (
-    Material, Warehouse, Transaction, Order, OrderItem, 
-    Supplier, SupplierPrice, AuditLog, Category, 
+    Material, Warehouse, Transaction, Order, OrderItem,
+    Supplier, SupplierPrice, AuditLog, Category,
     ConstructionStage, StageLimit, UserProfile
 )
 
@@ -12,16 +11,16 @@ from .models import (
 class OrderItemInline(TabularInline):
     model = OrderItem
     extra = 1
-    raw_id_fields = ['material'] 
+    raw_id_fields = ['material']
 
 class SupplierPriceInline(TabularInline):
     model = SupplierPrice
     extra = 1
-    
+
 class StageLimitInline(TabularInline):
     model = StageLimit
     extra = 1
-    raw_id_fields = ['material'] 
+    raw_id_fields = ['material']
 
 # --- ADMIN MODELS ---
 

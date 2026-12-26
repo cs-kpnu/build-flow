@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db import transaction
 from django.db.models import Sum, Q
 from django.utils import timezone
-from ..models import Transaction, Material, Warehouse, ConstructionStage, Order
+from ..models import Transaction, Material, Order
 
 class InsufficientStockError(Exception):
     """
@@ -37,12 +37,12 @@ def assert_stock_available(warehouse, material, requested_qty, *, allow_zero=Tru
         total_in=Sum('quantity', filter=Q(transaction_type='IN')),
         total_out=Sum('quantity', filter=Q(transaction_type__in=['OUT', 'LOSS']))
     )
-    
+
     total_in = aggregates['total_in'] or Decimal("0.000")
     total_out = aggregates['total_out'] or Decimal("0.000")
-    
+
     available_qty = total_in - total_out
-    
+
     if requested_qty > available_qty:
         raise InsufficientStockError(warehouse, material, requested_qty, available_qty)
 
@@ -53,7 +53,7 @@ def to_decimal(value, places=3):
     """
     if value is None:
         return Decimal("0")
-    
+
     if isinstance(value, Decimal):
         d = value
     else:
@@ -61,7 +61,7 @@ def to_decimal(value, places=3):
             d = Decimal(str(value))
         except (InvalidOperation, ValueError, TypeError):
             return Decimal("0")
-    
+
     quantizer = Decimal("1").scaleb(-places)
     try:
         return d.quantize(quantizer, rounding=ROUND_HALF_UP)
@@ -99,7 +99,7 @@ def create_incoming(material, warehouse, quantity, user, price=None, description
         # Валідація ціни
         if price_dec < 0:
             raise InvalidPriceError(f"Ціна не може бути від'ємною, отримано: {price_dec}")
-    
+
     # IN не вимагає перевірки залишків
     txn = Transaction.objects.create(
         transaction_type='IN',
@@ -112,10 +112,10 @@ def create_incoming(material, warehouse, quantity, user, price=None, description
         date=date,
         photo=photo
     )
-    
+
     if price_dec > 0:
         material.update_material_avg_price()
-        
+
     return txn
 
 def create_writeoff(material, warehouse, quantity, user, transaction_type='OUT', description="", date=None, stage=None, photo=None, reason=None):
@@ -139,9 +139,9 @@ def create_writeoff(material, warehouse, quantity, user, transaction_type='OUT',
         # Блокуємо матеріал, щоб уникнути race condition при паралельних списаннях
         Material.objects.select_for_update().get(pk=material.pk)
         assert_stock_available(warehouse, material, qty_dec)
-        
+
         price_dec = material.current_avg_price
-        
+
         txn = Transaction.objects.create(
             transaction_type=transaction_type, # 'OUT' або 'LOSS'
             material=material,
@@ -154,7 +154,7 @@ def create_writeoff(material, warehouse, quantity, user, transaction_type='OUT',
             stage=stage,
             photo=photo
         )
-    
+
     return txn
 
 @transaction.atomic
@@ -166,7 +166,7 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
     """
     if date is None:
         date = timezone.localdate()
-        
+
     group_id = uuid.uuid4()
     qty_dec = to_decimal(quantity, places=3)
 
@@ -182,9 +182,9 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
 
     # Валідація залишків на джерелі
     assert_stock_available(source_warehouse, material, qty_dec)
-    
+
     price_dec = material.current_avg_price
-    
+
     # 1. Списання з джерела (OUT)
     Transaction.objects.create(
         transaction_type='OUT',
@@ -197,7 +197,7 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
         description=f"Переміщення на {target_warehouse.name}. {description}",
         transfer_group_id=group_id
     )
-    
+
     # 2. Прихід на призначення (IN)
     Transaction.objects.create(
         transaction_type='IN',
@@ -210,7 +210,7 @@ def create_transfer(user, material, source_warehouse, target_warehouse, quantity
         description=f"Отримано з {source_warehouse.name}. {description}",
         transfer_group_id=group_id
     )
-    
+
     return group_id
 
 @transaction.atomic

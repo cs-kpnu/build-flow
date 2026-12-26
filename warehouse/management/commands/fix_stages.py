@@ -8,7 +8,7 @@ class Command(BaseCommand):
         self.stdout.write("🔧 Виправлення етапів...")
 
         warehouses = Warehouse.objects.all()
-        
+
         # Шукаємо бетон (або перший ліпший матеріал)
         concrete = Material.objects.filter(name__icontains="Бетон").first()
         if not concrete:
@@ -17,11 +17,11 @@ class Command(BaseCommand):
 
         for wh in warehouses:
             self.stdout.write(f"👉 Обробка складу: {wh.name}")
-            
+
             # 1. Створюємо етапи
             stage_1, _ = ConstructionStage.objects.get_or_create(name="1. Фундамент", warehouse=wh)
             stage_2, _ = ConstructionStage.objects.get_or_create(name="2. Стіни та Колони", warehouse=wh)
-            
+
             # 2. Додаємо ліміти (щоб система знала, що тут потрібен бетон)
             StageLimit.objects.get_or_create(
                 stage=stage_1,

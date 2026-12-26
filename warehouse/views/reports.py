@@ -1,17 +1,15 @@
-from django.shortcuts import render, redirect
-from django.contrib.auth.decorators import login_required
+from django.shortcuts import render
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Sum, F, DecimalField, Count, Q, Case, When, Value, Avg, ExpressionWrapper
-from django.db.models.functions import TruncMonth, TruncDay
-from django.http import HttpResponse, Http404
+from django.db.models import Sum, F, DecimalField, Count, Q, ExpressionWrapper
+from django.db.models.functions import TruncMonth
+from django.http import Http404
 from datetime import timedelta
 import datetime
 from django.utils import timezone
-import json
 from decimal import Decimal, ROUND_HALF_UP
 
-from ..models import Transaction, Order, OrderItem, Warehouse, Material, Supplier, AuditLog
+from ..models import Transaction, Order, Material, Supplier, AuditLog
 from ..decorators import staff_required
 from ..services.excel_utils import create_excel_response, sanitize_cell
 
@@ -46,8 +44,6 @@ def _sanitize_cell(value):
     return sanitize_cell(value)
 from ..forms import PeriodReportForm
 from .utils import (
-    get_user_warehouses,
-    get_warehouse_balance,
     get_multi_warehouse_balance,
     enrich_transfers,
     work_writeoffs_qs,
@@ -72,16 +68,16 @@ def reports_dashboard(request):
         F('quantity') * F('price'),
         output_field=DecimalField(max_digits=14, decimal_places=2)
     )
-    
+
     # Фільтруємо транзакції по доступу до складів
     base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
-    
+
     # 1. Загальні витрати (Гроші)
     # Використовуємо work_writeoffs_qs, щоб виключити переміщення
     total_spent = work_writeoffs_qs(base_qs).aggregate(
         s=Sum(spent_expr)
     )['s'] or Decimal("0.00")
-    
+
     # 2. Витрати за поточний місяць
     start_month = timezone.now().replace(day=1)
     spent_this_month = work_writeoffs_qs(base_qs.filter(date__gte=start_month)).aggregate(
@@ -92,7 +88,7 @@ def reports_dashboard(request):
     wh_stats = work_writeoffs_qs(base_qs).values('warehouse__name').annotate(
         total=Sum(spent_expr)
     ).order_by('-total')[:5]
-    
+
     wh_labels = [x['warehouse__name'] for x in wh_stats]
     wh_data = [float(x['total']) for x in wh_stats]
 
@@ -103,7 +99,7 @@ def reports_dashboard(request):
     ).values('month').annotate(
         total=Sum(spent_expr)
     ).order_by('month')
-    
+
     month_labels = [x['month'].strftime('%Y-%m') for x in trend_stats]
     month_data = [float(x['total']) for x in trend_stats]
 
@@ -129,15 +125,15 @@ def writeoff_report(request):
     # Базовий QS - тільки реальні списання + фільтр по складах
     qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
     qs = work_writeoffs_qs(qs.select_related('warehouse', 'material', 'created_by'))
-    
+
     # Фільтрація
     qs, date_from, date_to = _apply_date_filter(qs, request)
     reason = request.GET.get('reason') # OUT or LOSS
     wh_id = request.GET.get('warehouse')
 
     if reason: qs = qs.filter(transaction_type=reason)
-    
-    if wh_id: 
+
+    if wh_id:
         # Перевірка доступу до конкретного складу
         allowed_whs = get_allowed_warehouses(request.user)
         if allowed_whs.filter(pk=wh_id).exists():
@@ -145,18 +141,18 @@ def writeoff_report(request):
         else:
             # Якщо немає доступу - 404
             raise Http404("Доступ до складу заборонено")
-    
+
     # KPI Stats
     spent_expr = ExpressionWrapper(
         F('quantity') * F('price'),
         output_field=DecimalField(max_digits=14, decimal_places=2)
     )
-    
+
     stats = qs.aggregate(
         work_sum=Sum(spent_expr, filter=Q(transaction_type='OUT')),
         loss_sum=Sum(spent_expr, filter=Q(transaction_type='LOSS'))
     )
-    
+
     # Data list formatting
     report_data = []
     for tx in qs.order_by('-date'):
@@ -221,38 +217,38 @@ def period_report(request):
     form = PeriodReportForm(request.GET or None)
     # Обмежуємо queryset складів у формі
     form.fields['warehouse'].queryset = get_allowed_warehouses(request.user)
-    
+
     report_data = []
     total_value = Decimal("0.00")
-    
+
     if form.is_valid():
         start_date = form.cleaned_data['start_date']
         end_date = form.cleaned_data['end_date']
         warehouse = form.cleaned_data['warehouse']
         category = form.cleaned_data['category']
-        
+
         # Перевірка доступу до складу, якщо він вибраний
         if warehouse:
             enforce_warehouse_access_or_404(request.user, warehouse)
-        
+
         # 1. Матеріали (фільтр)
         materials = Material.objects.all().select_related('category')
         if category:
             materials = materials.filter(category=category)
-            
+
         # 2. Транзакції (фільтр)
         # Спочатку фільтруємо по доступу до складів (якщо склад не вибрано, беремо всі дозволені)
         base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
-        
+
         txs = base_qs.filter(date__gte=start_date, date__lte=end_date)
         if warehouse:
             txs = txs.filter(warehouse=warehouse)
-            
+
         # Для розрахунку початкового залишку беремо все ДО start_date
         pre_txs = base_qs.filter(date__lt=start_date)
         if warehouse:
             pre_txs = pre_txs.filter(warehouse=warehouse)
-            
+
         # Батч-агрегація: 2 запити замість 4N
         pre_agg = {}
         for row in pre_txs.values('material_id', 'transaction_type').annotate(s=Sum('quantity')):
@@ -328,17 +324,17 @@ def stock_balance_report(request):
     """
     selected_wh_id = request.GET.get('warehouse')
     warehouses = get_allowed_warehouses(request.user)
-    
+
     report_data = []
     total_value_all = Decimal("0.00")
-    
+
     # Якщо вибрано склад, перевіряємо доступ і фільтруємо
     target_warehouses = warehouses
     if selected_wh_id:
         if not warehouses.filter(id=selected_wh_id).exists():
              raise Http404("Склад не знайдено або доступ заборонено.")
         target_warehouses = warehouses.filter(id=selected_wh_id)
-    
+
     # Батч-агрегація: 2 запити замість 2N
     wh_list = list(target_warehouses)
     wh_map = {wh.id: wh for wh in wh_list}
@@ -399,7 +395,7 @@ def stock_balance_report(request):
 @staff_required
 def transfer_journal(request):
     """
-    Журнал переміщень. 
+    Журнал переміщень.
     Групує IN/OUT транзакції по transfer_group_id.
     """
     # Фільтруємо транзакції по доступу (тільки склади юзера)
@@ -426,24 +422,24 @@ def transfer_analytics(request):
     # Фільтруємо по доступу до складів
     base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
     qs = base_qs.filter(
-        transaction_type='OUT', 
+        transaction_type='OUT',
         transfer_group_id__isnull=False
     )
-    
+
     qs, date_from, date_to = _apply_date_filter(qs, request)
 
     # 1. Топ матеріалів (Pie)
     mat_stats = qs.values('material__name').annotate(c=Count('id')).order_by('-c')[:5]
     mat_labels = [x['material__name'] for x in mat_stats]
     mat_data = [x['c'] for x in mat_stats]
-    
+
     # 2. Топ маршрутів (Source -> Destination)
     # Складно зробити одним запитом, бо Destination в іншій транзакції.
     # Спрощення: аналізуємо "Звідки" (Source Warehouse)
     route_stats = qs.values('warehouse__name').annotate(c=Count('id')).order_by('-c')[:5]
     route_labels = [f"З: {x['warehouse__name']}" for x in route_stats]
     route_data = [x['c'] for x in route_stats]
-    
+
     return render(request, 'warehouse/transfer_analytics.html', {
         'total_transfers': qs.count(),
         'mat_labels': mat_labels,
@@ -461,27 +457,27 @@ def transfer_analytics(request):
 @staff_required
 def savings_report(request):
     """
-    Звіт про економію. 
+    Звіт про економію.
     Порівнює ціну закупівлі з ринковою (якщо задана).
     """
     # Тільки IN транзакції (Закупівлі), де є order
     # Фільтруємо по доступу
     base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
     qs = base_qs.filter(transaction_type='IN', order__isnull=False)
-    
+
     qs, date_from, date_to = _apply_date_filter(qs, request)
 
     data = []
     total_saved = Decimal("0.00")
-    
+
     for tx in qs.select_related('material', 'order'):
         market_price = tx.material.current_avg_price # Припустимо, це ринкова
         # Або якщо є окреме поле market_price, використати його.
         # Для прикладу беремо різницю між current_avg (до транзакції) і ціною покупки.
-        
+
         diff = market_price - tx.price
         saving = diff * tx.quantity
-        
+
         if saving != 0:
             total_saved += saving
             data.append({
@@ -493,7 +489,7 @@ def savings_report(request):
                 'diff': diff,
                 'saving': saving
             })
-            
+
     return render(request, 'warehouse/savings_report.html', {
         'report_data': data,
         'total_saved': total_saved,
@@ -509,17 +505,17 @@ def problem_areas(request):
     # Прострочені
     # Фільтруємо Order по warehouse__in=allowed
     base_order_qs = restrict_warehouses_qs(Order.objects.all(), request.user, warehouse_field='warehouse')
-    
+
     overdue = base_order_qs.filter(
         status__in=['purchasing', 'transit'],
         expected_date__lt=timezone.localdate()
     )
-    
+
     # Втрати
     # Фільтруємо Transaction по warehouse__in=allowed
     base_tx_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
     losses = work_writeoffs_qs(base_tx_qs.filter(transaction_type='LOSS')).order_by('-date')[:10]
-    
+
     return render(request, 'warehouse/problem_areas.html', {
         'overdue': overdue,
         'recent_losses': losses,
@@ -534,12 +530,12 @@ def movement_history(request):
     # Фільтруємо транзакції
     qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
     qs = qs.select_related('warehouse', 'material', 'created_by').order_by('-date', '-created_at')
-    
+
     qs, date_from, date_to = _apply_date_filter(qs, request)
     mat_id = request.GET.get('material')
 
     if mat_id: qs = qs.filter(material_id=mat_id)
-    
+
     paginator = Paginator(qs, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
 
@@ -564,7 +560,7 @@ def objects_comparison(request):
     # Тільки дозволені склади
     warehouses = get_allowed_warehouses(request.user)
     data = []
-    
+
     # Вираз для вартості
     spent_expr = ExpressionWrapper(
         F('quantity') * F('price'),
@@ -581,33 +577,33 @@ def objects_comparison(request):
 
     for wh in warehouses:
         spent = spent_by_wh.get(wh.id) or Decimal("0.00")
-        
+
         data.append({
             'name': wh.name,
             'budget': wh.budget_limit,
             'spent': spent,
             'percent': (spent / wh.budget_limit * 100) if wh.budget_limit > 0 else 0
         })
-        
+
     return render(request, 'warehouse/objects_comparison.html', {'data': data})
 
 @staff_required
 def global_audit_log(request):
     if not request.user.is_superuser:
         raise PermissionDenied("Тільки суперадміністратори можуть переглядати журнал аудиту.")
-    
+
     logs = AuditLog.objects.all().select_related('user').order_by('-timestamp')
-    
+
     f_user = request.GET.get('user')
     f_action = request.GET.get('action')
-    
+
     if f_user:
         logs = logs.filter(user__username__icontains=f_user)
     if f_action:
         logs = logs.filter(action_type=f_action)
-        
+
     action_types = AuditLog.ACTION_TYPES if hasattr(AuditLog, 'ACTION_TYPES') else []
-        
+
     paginator = Paginator(logs, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
 
@@ -636,9 +632,9 @@ def planning_report(request):
     qs, date_from, date_to = _apply_date_filter(qs, request, field='expected_date')
     if f_priority:
         qs = qs.filter(priority=f_priority)
-        
+
     report_data = []
-    
+
     status_colors = {
         'new': 'primary',       # Синій
         'approved': 'success',  # Зелений
@@ -698,28 +694,28 @@ def suppliers_rating(request):
     allowed_orders, date_from, date_to = _apply_date_filter(
         allowed_orders, request, field='created_at__date'
     )
-    
+
     # Отримуємо всіх постачальників, а кількість замовлень рахуємо тільки по дозволених
     # FIX: Correct backward relation to OrderItem via 'orderitem' and then to Order
     suppliers = Supplier.objects.annotate(
         total_orders=Count(
-            'orderitem__order', 
+            'orderitem__order',
             filter=Q(orderitem__order__in=allowed_orders),
             distinct=True
         )
     ).order_by('-rating', '-total_orders')
-    
+
     report_data = []
-    
+
     for sup in suppliers:
         # Для прикладу: надійність - це просто поле з моделі (0-100)
         # В реальному проекті це може бути складніша формула
         reliability = sup.rating or 80
-        
+
         rel_class = 'success'
         if reliability < 50: rel_class = 'danger'
         elif reliability < 80: rel_class = 'warning'
-        
+
         report_data.append({
             'name': sup.name,
             'contact': f"{sup.contact_person} ({sup.phone})",
