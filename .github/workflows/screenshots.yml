@@ -42,7 +42,7 @@ jobs:
       - run: |
           python manage.py runserver 127.0.0.1:8000 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health/ && break; sleep 1; done
-      - run: python scripts/take_screenshots.py docs/screenshots
+      - run: python scripts/take_screenshots.py docs/screenshots --debug-overflow
       - if: always()
         run: tail -50 server.log
       - name: Commit screenshots to this branch

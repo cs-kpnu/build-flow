@@ -11,7 +11,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 BASE = "http://127.0.0.1:8000"
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/screenshots")
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+OUT = Path(ARGS[0] if ARGS else "docs/screenshots")
 
 # Демо-облікові записи з seed_data
 MANAGER = ("admin", "demo12345")
@@ -71,6 +72,17 @@ def main():
         mpage.wait_for_load_state("networkidle")
         mpage.wait_for_timeout(800)
         mpage.screenshot(path=str(OUT / "08_mobile_foreman.png"))
+        if "--debug-overflow" in sys.argv:
+            wide = mpage.evaluate('''() => {
+                const vw = document.documentElement.clientWidth, out = [];
+                for (const el of document.querySelectorAll('body *')) {
+                    const r = el.getBoundingClientRect();
+                    if (r.right > vw + 1 && r.width > 0) out.push(
+                        el.tagName + '#' + el.id + '.' + String(el.className).slice(0, 60) + ' w=' + Math.round(r.width) + ' right=' + Math.round(r.right));
+                }
+                return [vw, document.documentElement.scrollWidth, out.slice(0, 25)];
+            }''')
+            print("OVERFLOW", wide)
         mctx.close()
         browser.close()
     print("Saved to", OUT)
