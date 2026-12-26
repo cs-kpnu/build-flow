@@ -63,8 +63,21 @@ jobs:
       - name: Check for missing migrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Run tests
-        run: python manage.py test --verbosity 2
+      - name: Run tests with coverage
+        run: |
+          pip install coverage
+          coverage run manage.py test --verbosity 2
+
+      - name: Coverage report
+        run: |
+          coverage report
+          {
+            echo "### Покриття тестами"
+            echo
+            echo '```'
+            coverage report
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Collect static files
         run: python manage.py collectstatic --noinput

@@ -573,6 +573,13 @@ python manage.py test warehouse --verbosity=2
 
 Тести автоматично запускаються в GitHub Actions на кожен push у `main` і на кожен pull request (`.github/workflows/tests.yml`), на PostgreSQL 16.
 
+Покриття коду тестами (зараз близько 80%) рахує `coverage`. Звіт видно в підсумку кожного запуску GitHub Actions, і CI падає, якщо покриття опуститься нижче 75%. Локально:
+
+```bash
+pip install coverage
+coverage run manage.py test && coverage report
+```
+
 | Область | Опис |
 |---------|------|
 | `InventoryService` | Прихід, списання, bulk операції, середня ціна |

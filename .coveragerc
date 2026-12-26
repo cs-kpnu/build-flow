@@ -1,0 +1,15 @@
+[run]
+source = warehouse, construction_crm
+omit =
+    */migrations/*
+    */tests/*
+    warehouse/management/commands/seed_data.py
+    warehouse/management/commands/populate_db.py
+    construction_crm/asgi.py
+    construction_crm/wsgi.py
+
+[report]
+# CI падає, якщо покриття опуститься нижче цього порогу (зараз ~80%)
+fail_under = 75
+skip_empty = True
+show_missing = False
