@@ -86,7 +86,7 @@
                             <strong>{{ order.source_warehouse.name }}</strong><br>
                             <small>{{ order.source_warehouse.address }}</small>
                         {% else %}
-                            <strong>{{ order.supplier_info|default:"Постачальник (Зовнішній)" }}</strong>
+                            <strong>{{ order.supplier_names|default:"Постачальник (Зовнішній)" }}</strong>
                         {% endif %}
                     </div>
                 </td>

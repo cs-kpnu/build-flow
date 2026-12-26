@@ -275,6 +275,13 @@ class OrderItemForm(forms.ModelForm):
             }
         )
 
+    def save(self, commit=True):
+        # Ціна й постачальник стосувалися попереднього матеріалу
+        if self.instance.pk and "material" in self.changed_data:
+            self.instance.supplier = None
+            self.instance.supplier_price = None
+        return super().save(commit)
+
     class Meta:
         model = OrderItem
         fields = ["material", "quantity"]

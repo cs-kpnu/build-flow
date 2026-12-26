@@ -126,11 +126,7 @@
                         <div class="d-flex align-items-center gap-2 mt-2 mb-3">
                             <span class="badge bg-body-secondary text-body border route-badge">
                                 <i class="bi bi-shop me-1"></i>
-                                {% if order.selected_supplier %}
-                                    {{ order.selected_supplier.name|truncatechars:20 }}
-                                {% else %}
-                                    {{ order.supplier_info|default:"Постачальник"|truncatechars:20 }}
-                                {% endif %}
+                                {{ order.supplier_names|default:"Постачальник"|truncatechars:20 }}
                             </span>
                             <i class="bi bi-arrow-right text-muted small"></i>
                             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary route-badge">
@@ -140,7 +136,7 @@
 
                         <div class="d-flex justify-content-between align-items-center">
                             <small class="text-muted">
-                                <i class="bi bi-person me-1"></i>{{ order.created_by.get_full_name|default:order.created_by.username }}
+                                <i class="bi bi-person me-1"></i>{% firstof order.created_by.get_full_name order.created_by.username "—" %}
                             </small>
                             <button type="button" class="btn btn-sm btn-primary fw-bold px-3"
                                     data-bs-toggle="modal"
@@ -222,7 +218,7 @@
                                     <i class="bi bi-building me-1"></i>{{ order.source_warehouse.name }}
                                 {% else %}
                                     <i class="bi bi-shop me-1"></i>
-                                    {% if order.selected_supplier %}{{ order.selected_supplier.name }}{% else %}Постачальник{% endif %}
+                                    {{ order.supplier_names|default:"Постачальник" }}
                                 {% endif %}
                             </div>
                             <i class="bi bi-arrow-right text-primary"></i>
@@ -233,7 +229,7 @@
 
                         <div class="text-end">
                             <small class="text-muted">
-                                Очікує: <span class="fw-bold">{{ order.created_by.get_full_name|default:order.created_by.username }}</span>
+                                Очікує: <span class="fw-bold">{% firstof order.created_by.get_full_name order.created_by.username "—" %}</span>
                             </small>
                         </div>
                     </div>

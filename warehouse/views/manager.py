@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
 from django.db import transaction
 from django.db.models import Q, Count
 from django.shortcuts import render, get_object_or_404, redirect
@@ -5,6 +7,7 @@ from django.contrib import messages
 
 # --- Models Import ---
 from ..models import Order, OrderComment, Material, Supplier, SupplierPrice
+from ..services import purchasing
 from .utils import (
     log_audit,
     get_allowed_warehouses,
@@ -66,6 +69,11 @@ def dashboard(request):
         "stats": orders_stat,
         "recent_orders": recent_orders,
         "low_stock_materials": low_stock_materials,
+        "unpriced_orders": purchasing.receipts_without_price()
+        .filter(warehouse__in=allowed_warehouses)
+        .values("order")
+        .distinct()
+        .count(),
         "page_title": "Панель керування",
         "current_status": status,
     }
@@ -100,15 +108,184 @@ def order_detail(request, pk):
     else:
         comment_form = OrderCommentForm()
 
+    return _render_order_detail(request, order, comment_form)
+
+
+def _render_order_detail(request, order, comment_form=None, entered=None):
+    """entered: введені, але не збережені ціни (після помилки їх не треба набирати знову)."""
+    items = list(
+        order.items.select_related("material", "supplier").order_by("pk").all()
+    )
+    prices_editable = bool(items) and purchasing.can_edit_prices(order)
     context = {
         "order": order,
-        # Використовуємо items.all() - канонічний спосіб
-        "items": order.items.select_related("material").all(),
+        "items": items,
+        "prices_editable": prices_editable,
+        "price_rows": _price_rows(items, entered) if prices_editable else [],
+        "has_unpriced_receipt": purchasing.receipts_without_price()
+        .filter(order=order)
+        .exists(),
+        "can_split": purchasing.can_split(order) and len(items) > 1,
         "comments": order.comments.select_related("author").order_by("created_at"),
-        "comment_form": comment_form,
+        "comment_form": comment_form or OrderCommentForm(),
         "page_title": f"Заявка #{order.id}",
     }
     return render(request, "warehouse/order_detail.html", context)
+
+
+# ==============================================================================
+# ЦІНИ ТА ПОСТАЧАЛЬНИКИ
+# ==============================================================================
+
+NEW_SUPPLIER_PREFIX = "new:"
+
+
+def _supplier_options(items):
+    """
+    Постачальники для кожної позиції: спершу ті, в чиєму прайсі є цей матеріал
+    (від найдешевшого), потім решта.
+    """
+    suppliers = list(Supplier.objects.order_by("name"))
+    prices_by_material = {}
+    for sp in (
+        SupplierPrice.objects.filter(
+            material_id__in={item.material_id for item in items}
+        )
+        .select_related("supplier")
+        .order_by("price")
+    ):
+        prices_by_material.setdefault(sp.material_id, []).append(sp)
+
+    options = []
+    for item in items:
+        priced = prices_by_material.get(item.material_id, [])
+        priced_ids = {sp.supplier_id for sp in priced}
+        options.append(
+            {
+                "item": item,
+                "priced": priced,
+                "others": [s for s in suppliers if s.pk not in priced_ids],
+            }
+        )
+    return options
+
+
+def _price_rows(items, entered=None):
+    rows = _supplier_options(items)
+    for row in rows:
+        item = row["item"]
+        if entered:
+            supplier, price = entered.get(item.pk, ("", ""))
+        else:
+            supplier = str(item.supplier_id or "")
+            price = (
+                ""
+                if item.supplier_price is None
+                else f"{item.supplier_price:.2f}".replace(".", ",")
+            )
+        row["supplier_value"] = supplier
+        row["price_value"] = price
+        if supplier.startswith(NEW_SUPPLIER_PREFIX):
+            row["new_supplier"] = supplier.removeprefix(NEW_SUPPLIER_PREFIX)
+    return rows
+
+
+def _parse_price(raw, material):
+    """Порожнє поле означає, що ціни ще не знають."""
+    raw = "".join(raw.split()).replace(",", ".")
+    if not raw:
+        return None
+    try:
+        price = Decimal(raw)
+    except InvalidOperation:
+        price = None
+    if price is None or not price.is_finite() or not 0 < price < Decimal("1e12"):
+        raise purchasing.PurchaseError(
+            f"{material.name}: ціна має бути числом, більшим за нуль. "
+            "Якщо ціни ще немає, залиште поле порожнім."
+        )
+    price = price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if not price:
+        raise purchasing.PurchaseError(f"{material.name}: ціна менша за копійку.")
+    return price
+
+
+def _parse_supplier(raw, material):
+    """Значення зі списку: порожньо, номер постачальника або «new:Назва» для нового."""
+    raw = raw.strip()
+    if not raw:
+        return None
+    if raw.startswith(NEW_SUPPLIER_PREFIX):
+        name = " ".join(raw.removeprefix(NEW_SUPPLIER_PREFIX).split())
+        if not name or len(name) > 100:
+            raise purchasing.PurchaseError(
+                f"{material.name}: назва постачальника має бути до 100 символів."
+            )
+        return Supplier.objects.filter(
+            name__iexact=name
+        ).first() or Supplier.objects.create(name=name)
+    supplier = Supplier.objects.filter(pk=raw).first() if raw.isdecimal() else None
+    if supplier is None:
+        raise purchasing.PurchaseError(
+            f"{material.name}: такого постачальника вже немає, виберіть іншого."
+        )
+    return supplier
+
+
+@staff_required
+def order_prices(request, pk):
+    """Зберігає постачальників і ціни позицій заявки. Форма — на сторінці заявки."""
+    if request.method != "POST":
+        return redirect("manager_order_detail", pk=pk)
+
+    order = get_object_or_404(
+        Order.objects.select_related("warehouse", "created_by", "source_warehouse"),
+        pk=pk,
+    )
+    enforce_warehouse_access_or_404(request.user, order.warehouse)
+
+    # Беремо лише позиції цієї заявки (захист від IDOR)
+    entered = {}
+    for item in order.items.select_related("material"):
+        if f"price_{item.pk}" in request.POST:
+            entered[item.pk] = (
+                request.POST.get(f"supplier_{item.pk}", ""),
+                request.POST[f"price_{item.pk}"],
+            )
+
+    try:
+        with transaction.atomic():
+            materials = {i.pk: i.material for i in order.items.all()}
+            changes, repriced = purchasing.save_order_prices(
+                order,
+                {
+                    item_pk: (
+                        _parse_supplier(supplier, materials[item_pk]),
+                        _parse_price(price, materials[item_pk]),
+                    )
+                    for item_pk, (supplier, price) in entered.items()
+                },
+                remember=bool(request.POST.get("remember_prices")),
+            )
+    except purchasing.PurchaseError as e:
+        messages.error(request, str(e))
+        return _render_order_detail(request, order, entered=entered)
+
+    if changes or repriced:
+        log_audit(
+            request,
+            "UPDATE",
+            order,
+            new_val=f"Ціни закупівлі. Приходів з оновленою ціною: {repriced}",
+            changed_fields=changes or None,
+        )
+    if repriced:
+        messages.success(
+            request, "Ціни збережено. Прийнятий по цій заявці товар теж отримав ціну."
+        )
+    else:
+        messages.success(request, "Ціни збережено.")
+    return redirect("manager_order_detail", pk=pk)
 
 
 @staff_required
@@ -270,125 +447,52 @@ def order_to_purchasing(request, pk):
 
 @staff_required
 def split_order(request, pk):
-    """
-    Розділення заявки на декілька частин (наприклад, різні постачальники).
-    Працює з items, а не з legacy material field.
-    """
-    original_order = get_object_or_404(Order.objects.select_related("warehouse"), pk=pk)
-    enforce_warehouse_access_or_404(request.user, original_order.warehouse)
-    items = original_order.items.select_related("material").all()
+    """Розділення заявки на кілька: по одній на кожного постачальника."""
+    order = get_object_or_404(Order.objects.select_related("warehouse"), pk=pk)
+    enforce_warehouse_access_or_404(request.user, order.warehouse)
 
-    # Групуємо постачальників для форми
-    suppliers = Supplier.objects.all()
-    suppliers_map = {s.id: s for s in suppliers}
+    items = list(order.items.select_related("material", "supplier").order_by("pk"))
 
     if request.method == "POST":
-        with transaction.atomic():
-            # Ре-фетч із блокуванням щоб уникнути паралельного split тієї ж заявки
-            original_order = Order.objects.select_for_update().get(pk=pk)
-            items = original_order.items.select_related("material").all()
+        suppliers = {f"sup_{s.pk}": s for s in Supplier.objects.all()}
+        choices = {
+            item.pk: suppliers[request.POST[f"item_{item.pk}"]]
+            for item in items
+            if request.POST.get(f"item_{item.pk}") in suppliers
+        }
+        try:
+            created = purchasing.split_order(order, choices, request.user)
+        except purchasing.PurchaseError as e:
+            messages.error(request, str(e))
+            return redirect("manager_order_detail", pk=pk)
 
-            new_orders_map = {}
-            moved_count = 0
+        if created:
+            numbers = ", ".join(f"#{o.pk}" for o in created)
+            log_audit(request, "UPDATE", order, new_val=f"Розділено, нові: {numbers}")
+            messages.success(
+                request,
+                f"Заявку #{order.pk} розділено. Нові заявки: {numbers}.",
+            )
+        elif choices:
+            log_audit(request, "UPDATE", order, new_val="Призначено постачальника")
+            messages.success(
+                request, "Постачальника записано. Ділити заявку не довелося."
+            )
+        else:
+            messages.info(request, "Постачальників не вибрано, заявка не змінилася.")
+        return redirect("manager_order_detail", pk=pk)
 
-            for item in items:
-                group_key = request.POST.get(f"item_{item.id}")
-
-                # Якщо група не 'default'/'original' (залишити в старій), переносимо
-                if group_key and group_key != "original":
-                    if group_key not in new_orders_map:
-                        supplier_id = None
-                        supplier = None
-
-                        if group_key.startswith("sup_"):
-                            try:
-                                supplier_id = int(group_key.split("_")[1])
-                                supplier = Supplier.objects.get(pk=supplier_id)
-                            except (ValueError, Supplier.DoesNotExist):
-                                pass
-
-                        new_order = Order.objects.create(
-                            warehouse=original_order.warehouse,
-                            created_by=original_order.created_by,
-                            status="new",
-                            priority=original_order.priority,
-                            expected_date=original_order.expected_date,
-                            supplier=supplier,
-                            note=f"Розділено із заявки #{original_order.id}",
-                        )
-                        new_orders_map[group_key] = new_order
-
-                    target_order = new_orders_map[group_key]
-                    item.order = target_order
-
-                    # Підтягуємо ціну постачальника
-                    if target_order.supplier:
-                        price_obj = SupplierPrice.objects.filter(
-                            supplier=target_order.supplier, material=item.material
-                        ).first()
-                        if price_obj:
-                            item.supplier_price = price_obj.price
-
-                    item.save()
-                    moved_count += 1
-
-            if new_orders_map:
-                original_order.note = f"{original_order.note} | Частково розділена."
-                original_order.save()
-
-                if original_order.items.count() == 0:
-                    original_order.status = "rejected"
-                    original_order._actor = request.user
-                    original_order.note += " (Всі товари перенесено)"
-                    original_order.save()
-
-                log_audit(
-                    request,
-                    "UPDATE",
-                    original_order,
-                    new_val=f"Split into {len(new_orders_map)} new orders",
-                )
-                messages.success(
-                    request,
-                    f"Успішно розділено на {len(new_orders_map)} нових заявок! Перенесено {moved_count} товарів.",
-                )
-
-            return redirect("manager_dashboard")
-
-    # Для кожного item готуємо: постачальники з ціною та без
-    items_with_suppliers = []
-    # Ціни постачальників для всіх позицій одним запитом
-    prices_by_material = {}
-    for sp in (
-        SupplierPrice.objects.filter(
-            material_id__in={item.material_id for item in items}
+    if not purchasing.can_split(order):
+        messages.warning(
+            request,
+            f"Заявку #{order.pk} не можна розділити: {order.get_status_display()}.",
         )
-        .select_related("supplier")
-        .order_by("price")
-    ):
-        prices_by_material.setdefault(sp.material_id, []).append(sp)
-
-    for item in items:
-        prices = prices_by_material.get(item.material_id, [])
-        priced_ids = {sp.supplier_id for sp in prices}
-        other_suppliers = [
-            s for sid, s in suppliers_map.items() if sid not in priced_ids
-        ]
-        items_with_suppliers.append(
-            {
-                "item": item,
-                "priced": prices,  # постачальники з ціною
-                "others": other_suppliers,  # постачальники без ціни
-            }
-        )
+        return redirect("manager_order_detail", pk=pk)
 
     return render(
         request,
         "warehouse/split_order.html",
-        {
-            "order": original_order,
-            "items_with_suppliers": items_with_suppliers,
-        },
+        {"order": order, "items_with_suppliers": _supplier_options(items)},
     )
 
 

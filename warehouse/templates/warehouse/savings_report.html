@@ -43,6 +43,14 @@
         </div>
     </div>
 
+    {% if unpriced_count %}
+    <div class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle me-2"></i>
+        Приходів без ціни, не врахованих тут: {{ unpriced_count }}.
+        {% if user.is_staff %}<a href="{% url 'order_list' %}?no_price=1" class="alert-link">Вписати ціни</a>{% endif %}
+    </div>
+    {% endif %}
+
     <!-- ТАБЛИЦЯ -->
     <div class="card shadow-sm border-0">
         <div class="card-header border-0 d-flex justify-content-between align-items-center py-3">

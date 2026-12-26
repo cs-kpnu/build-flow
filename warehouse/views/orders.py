@@ -21,7 +21,7 @@ from ..forms import (
     order_is_empty,
     validate_image_file,
 )
-from ..services import inventory
+from ..services import inventory, purchasing
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
 from .utils import (
@@ -69,6 +69,13 @@ def order_list(request):
     if status:
         orders = orders.filter(status=status)
 
+    # Прийняті по 0 грн: менеджеру треба вписати ціну
+    no_price = request.user.is_staff and request.GET.get("no_price") == "1"
+    if no_price:
+        orders = orders.filter(
+            pk__in=purchasing.receipts_without_price().values("order")
+        )
+
     # Фільтрація по датах
     # Некоректна дата в GET більше не дає 500, а просто ігнорується
     date_from = _parse_date(request.GET.get("date_from"))
@@ -95,7 +102,12 @@ def order_list(request):
         for order in orders:
             order_type = "Переміщення" if order.source_warehouse else "Закупівля"
             total_sum = sum(
-                item.quantity * (item.material.current_avg_price or 0)
+                item.quantity
+                * (
+                    item.material.current_avg_price or 0
+                    if item.supplier_price is None or order.source_warehouse
+                    else item.supplier_price
+                )
                 for item in order.items.all()
             )
             rows.append(
@@ -122,6 +134,7 @@ def order_list(request):
         {
             "orders": orders,
             "f_status": status,
+            "f_no_price": no_price,
             "f_date_from": date_from,
             "f_date_to": date_to,
         },
@@ -302,13 +315,13 @@ def logistics_monitor(request):
     purchasing_orders = (
         Order.objects.filter(status="purchasing")
         .select_related("warehouse", "created_by")
-        .prefetch_related("items__material")
+        .prefetch_related("items__material", "items__supplier")
         .order_by("expected_date")
     )
     transit_orders = (
         Order.objects.filter(status="transit")
         .select_related("warehouse", "created_by")
-        .prefetch_related("items__material")
+        .prefetch_related("items__material", "items__supplier")
         .order_by("expected_date")
     )
 
@@ -578,7 +591,7 @@ def print_order_pdf(request, pk):
     """
     order = get_object_or_404(
         Order.objects.select_related("warehouse", "created_by").prefetch_related(
-            "items__material"
+            "items__material", "items__supplier"
         ),
         pk=pk,
     )

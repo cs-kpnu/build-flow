@@ -325,6 +325,25 @@ class Order(SoftDeleteMixin, models.Model):
     def __str__(self):
         return f"Order #{self.id} ({self.get_status_display()})"
 
+    @property
+    def supplier_names(self):
+        """Постачальники позицій через кому або порожній рядок, якщо їх не вказано."""
+        names = {i.supplier.name: None for i in self.items.all() if i.supplier}
+        return ", ".join(names)
+
+    @property
+    def purchase_total(self):
+        """
+        Сума закупівлі за вписаними цінами або None, якщо жодної ціни ще немає.
+        У закритій заявці рахуємо те, що справді привезли.
+        """
+        priced = [i for i in self.items.all() if i.supplier_price is not None]
+        if not priced:
+            return None
+        field = "quantity_fact" if self.status == "completed" else "quantity"
+        total = sum((getattr(i, field) or 0) * i.supplier_price for i in priced)
+        return Decimal(total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
 
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")

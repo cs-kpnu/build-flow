@@ -131,6 +131,17 @@
         </div>
     </div>
 
+    {% if unpriced_orders %}
+    <a href="{% url 'order_list' %}?no_price=1"
+       class="alert alert-warning d-flex justify-content-between align-items-center text-decoration-none mb-4">
+        <span>
+            <i class="bi bi-cash-coin me-2"></i>
+            Заявок, прийнятих без ціни: <strong>{{ unpriced_orders }}</strong>. Поки ціни немає, товар рахується по 0 грн.
+        </span>
+        <span class="fw-bold text-nowrap ms-3">Вписати <i class="bi bi-arrow-right"></i></span>
+    </a>
+    {% endif %}
+
     {# === QUICK ACTIONS === #}
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body py-3">
@@ -191,7 +202,7 @@
                                     <span class="text-body">{{ order.warehouse.name }}</span>
                                 </td>
                                 <td>
-                                    <small class="text-muted">{{ order.created_by.get_full_name|default:order.created_by.username }}</small>
+                                    <small class="text-muted">{% firstof order.created_by.get_full_name order.created_by.username "—" %}</small>
                                 </td>
                                 <td>
                                     {% if order.status == 'new' %}

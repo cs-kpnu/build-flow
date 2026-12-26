@@ -75,6 +75,7 @@ urlpatterns = [
         manager.order_to_purchasing,
         name="order_to_purchasing",
     ),
+    path("manager/order/<int:pk>/prices/", manager.order_prices, name="order_prices"),
     # Split Order (Розділення заявки)
     path("manager/order/<int:pk>/split/", manager.split_order, name="split_order"),
     # ==============================================================================

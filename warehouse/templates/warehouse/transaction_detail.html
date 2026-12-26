@@ -85,7 +85,7 @@
                 </li>
                 <li class="list-group-item d-flex justify-content-between px-0 py-3">
                     <span class="text-muted"><i class="bi bi-person me-2"></i>Відповідальний</span>
-                    <span>{{ trans.created_by.get_full_name|default:trans.created_by.username }}</span>
+                    <span>{% firstof trans.created_by.get_full_name trans.created_by.username "—" %}</span>
                 </li>
                 
                 {% if trans.order %}
