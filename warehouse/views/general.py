@@ -592,10 +592,15 @@ def import_materials(request):
         material.name = name
         if article:
             material.article = article
-        material.unit = unit
-        material.characteristics = characteristics
-        material.category = category
-        material.min_limit = min_limit.quantize(Decimal("0.001"))
+        # Колонки немає у файлі: у наявного матеріалу лишаємо, що було
+        if is_new or "unit" in col_map:
+            material.unit = unit
+        if is_new or "characteristics" in col_map:
+            material.characteristics = characteristics
+        if is_new or "category" in col_map:
+            material.category = category
+        if is_new or "min_limit" in col_map:
+            material.min_limit = min_limit.quantize(Decimal("0.001"))
         # Середню ціну оновлюємо лише якщо явно задана (не 0) або новий матеріал
         if avg_price > 0 or is_new:
             material.current_avg_price = avg_price.quantize(Decimal("0.01"))

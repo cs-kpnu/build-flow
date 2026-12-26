@@ -22,6 +22,11 @@
         {% endfor %}
     {% endif %}
 
+    <div class="alert alert-info small">
+        Цей імпорт переносить лише каталог. Залишки по складах завантажуйте в розділі
+        <a href="{% url 'stock_count' %}" class="alert-link">Інвентаризація</a>.
+    </div>
+
     {# ===== РЕЗУЛЬТАТ ІМПОРТУ ===== #}
     {% if result %}
     <div class="card border-0 shadow-sm mb-4">
@@ -162,6 +167,7 @@
                 </table>
             </div>
 
+            <p class="small text-muted mt-3 mb-0">Колонки, якої немає у файлі, імпорт в наявних матеріалах не змінює.</p>
             <div class="alert alert-info small mt-3 mb-0">
                 <i class="bi bi-lightbulb me-1"></i>
                 <strong>Логіка оновлення:</strong>

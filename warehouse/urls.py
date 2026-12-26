@@ -1,7 +1,15 @@
 from django.urls import path
 
 # 🔥 Модульні імпорти views
-from .views import general, orders, reports, transactions, manager, foreman
+from .views import (
+    foreman,
+    general,
+    manager,
+    orders,
+    reports,
+    stocktake,
+    transactions,
+)
 from .views.project_dashboard import project_dashboard
 from .views.concrete_analytics import concrete_analytics
 from .views.rebar_analytics import rebar_analytics
@@ -136,6 +144,8 @@ urlpatterns = [
     # ==============================================================================
     path("materials/", general.material_list, name="material_list"),
     path("materials/<int:pk>/", general.material_detail, name="material_detail"),
+    path("stock/count/", stocktake.stock_count, name="stock_count"),
+    path("stock/count/sheet/", stocktake.stock_count_sheet, name="stock_count_sheet"),
     path("materials/import/", general.import_materials, name="import_materials"),
     path(
         "materials/import/template/",
