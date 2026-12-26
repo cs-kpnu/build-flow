@@ -10,7 +10,7 @@ from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from ..models import Transaction, Order, Material, Supplier, AuditLog
-from ..decorators import staff_required
+from ..decorators import staff_required, reports_access_required
 from ..services.excel_utils import create_excel_response
 
 
@@ -44,16 +44,16 @@ from .utils import (
     get_multi_warehouse_balance,
     enrich_transfers,
     work_writeoffs_qs,
-    get_allowed_warehouses,
-    restrict_warehouses_qs,
-    enforce_warehouse_access_or_404
+    report_warehouses,
+    restrict_report_qs,
+    enforce_report_access_or_404
 )
 
 # ==============================================================================
 # ГОЛОВНИЙ ДАШБОРД АНАЛІТИКИ
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def reports_dashboard(request):
     """
     Головна сторінка розділу "Звіти".
@@ -67,7 +67,7 @@ def reports_dashboard(request):
     )
 
     # Фільтруємо транзакції по доступу до складів
-    base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    base_qs = restrict_report_qs(Transaction.objects.all(), request.user)
 
     # 1. Загальні витрати (Гроші)
     # Використовуємо work_writeoffs_qs, щоб виключити переміщення
@@ -113,14 +113,14 @@ def reports_dashboard(request):
 # ЗВІТ ПРО СПИСАННЯ (WRITEOFF REPORT)
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def writeoff_report(request):
     """
     Звіт по списаннях (Витрати на роботи vs Втрати).
     Виключає переміщення.
     """
     # Базовий QS - тільки реальні списання + фільтр по складах
-    qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    qs = restrict_report_qs(Transaction.objects.all(), request.user)
     qs = work_writeoffs_qs(qs.select_related('warehouse', 'material', 'created_by'))
 
     # Фільтрація
@@ -132,7 +132,7 @@ def writeoff_report(request):
 
     if wh_id:
         # Перевірка доступу до конкретного складу
-        allowed_whs = get_allowed_warehouses(request.user)
+        allowed_whs = report_warehouses(request.user)
         if allowed_whs.filter(pk=wh_id).exists():
             qs = qs.filter(warehouse_id=wh_id)
         else:
@@ -170,7 +170,7 @@ def writeoff_report(request):
         })
 
     # Склади для фільтру (тільки дозволені)
-    warehouses = get_allowed_warehouses(request.user)
+    warehouses = report_warehouses(request.user)
 
     # EXPORT TO EXCEL
     if request.GET.get('export') == 'excel':
@@ -204,7 +204,7 @@ def writeoff_report(request):
 # ОБОРОТНА ВІДОМІСТЬ (PERIOD REPORT)
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def period_report(request):
     """
     Класична оборотка:
@@ -213,7 +213,7 @@ def period_report(request):
     """
     form = PeriodReportForm(request.GET or None)
     # Обмежуємо queryset складів у формі
-    form.fields['warehouse'].queryset = get_allowed_warehouses(request.user)
+    form.fields['warehouse'].queryset = report_warehouses(request.user)
 
     report_data = []
     total_value = Decimal("0.00")
@@ -226,7 +226,7 @@ def period_report(request):
 
         # Перевірка доступу до складу, якщо він вибраний
         if warehouse:
-            enforce_warehouse_access_or_404(request.user, warehouse)
+            enforce_report_access_or_404(request.user, warehouse)
 
         # 1. Матеріали (фільтр)
         materials = Material.objects.all().select_related('category')
@@ -235,7 +235,7 @@ def period_report(request):
 
         # 2. Транзакції (фільтр)
         # Спочатку фільтруємо по доступу до складів (якщо склад не вибрано, беремо всі дозволені)
-        base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+        base_qs = restrict_report_qs(Transaction.objects.all(), request.user)
 
         txs = base_qs.filter(date__gte=start_date, date__lte=end_date)
         if warehouse:
@@ -314,13 +314,13 @@ def period_report(request):
 # ЗАЛИШКИ НА СКЛАДАХ (STOCK BALANCE)
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def stock_balance_report(request):
     """
     Звіт по поточних залишках з можливістю експорту Excel.
     """
     selected_wh_id = request.GET.get('warehouse')
-    warehouses = get_allowed_warehouses(request.user)
+    warehouses = report_warehouses(request.user)
 
     report_data = []
     total_value_all = Decimal("0.00")
@@ -389,14 +389,14 @@ def stock_balance_report(request):
 # ЖУРНАЛ ПЕРЕМІЩЕНЬ (TRANSFER JOURNAL)
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def transfer_journal(request):
     """
     Журнал переміщень.
     Групує IN/OUT транзакції по transfer_group_id.
     """
     # Фільтруємо транзакції по доступу (тільки склади юзера)
-    qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    qs = restrict_report_qs(Transaction.objects.all(), request.user)
 
     # Фільтр дат
     qs, date_from, date_to = _apply_date_filter(qs, request)
@@ -410,14 +410,14 @@ def transfer_journal(request):
         'f_date_to': date_to
     })
 
-@staff_required
+@reports_access_required
 def transfer_analytics(request):
     """
     Аналітика переміщень (Графіки: що везуть, куди везуть).
     """
     # Беремо тільки трансфери (OUT, який має групу)
     # Фільтруємо по доступу до складів
-    base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    base_qs = restrict_report_qs(Transaction.objects.all(), request.user)
     qs = base_qs.filter(
         transaction_type='OUT',
         transfer_group_id__isnull=False
@@ -451,7 +451,7 @@ def transfer_analytics(request):
 # ІНШІ ЗВІТИ (SAVINGS, PROBLEMS, HISTORY, AUDIT)
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def savings_report(request):
     """
     Звіт про економію.
@@ -459,7 +459,7 @@ def savings_report(request):
     """
     # Тільки IN транзакції (Закупівлі), де є order
     # Фільтруємо по доступу
-    base_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    base_qs = restrict_report_qs(Transaction.objects.all(), request.user)
     qs = base_qs.filter(transaction_type='IN', order__isnull=False)
 
     qs, date_from, date_to = _apply_date_filter(qs, request)
@@ -494,14 +494,14 @@ def savings_report(request):
         'date_to': date_to
     })
 
-@staff_required
+@reports_access_required
 def problem_areas(request):
     """
     Проблемні зони: Прострочені заявки та Втрати (LOSS).
     """
     # Прострочені
     # Фільтруємо Order по warehouse__in=allowed
-    base_order_qs = restrict_warehouses_qs(Order.objects.all(), request.user, warehouse_field='warehouse')
+    base_order_qs = restrict_report_qs(Order.objects.all(), request.user, warehouse_field='warehouse')
 
     overdue = base_order_qs.filter(
         status__in=['purchasing', 'transit'],
@@ -510,7 +510,7 @@ def problem_areas(request):
 
     # Втрати
     # Фільтруємо Transaction по warehouse__in=allowed
-    base_tx_qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    base_tx_qs = restrict_report_qs(Transaction.objects.all(), request.user)
     losses = work_writeoffs_qs(base_tx_qs.filter(transaction_type='LOSS')).order_by('-date')[:10]
 
     return render(request, 'warehouse/problem_areas.html', {
@@ -519,13 +519,13 @@ def problem_areas(request):
         'today': timezone.localdate(),
     })
 
-@staff_required
+@reports_access_required
 def movement_history(request):
     """
     Загальна історія руху матеріалів.
     """
     # Фільтруємо транзакції
-    qs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    qs = restrict_report_qs(Transaction.objects.all(), request.user)
     qs = qs.select_related('warehouse', 'material', 'created_by').order_by('-date', '-created_at')
 
     qs, date_from, date_to = _apply_date_filter(qs, request)
@@ -542,20 +542,20 @@ def movement_history(request):
         'f_date_to': date_to
     })
 
-@staff_required
+@reports_access_required
 def procurement_journal(request):
     """Журнал закупівель (на основі Orders)"""
-    base_qs = restrict_warehouses_qs(Order.objects.all(), request.user)
+    base_qs = restrict_report_qs(Order.objects.all(), request.user)
     orders_qs = base_qs.filter(status='completed').select_related('warehouse', 'created_by').prefetch_related('items__material', 'items__supplier').order_by('-updated_at')
     paginator = Paginator(orders_qs, 25)
     page_obj = paginator.get_page(request.GET.get('page'))
     return render(request, 'warehouse/procurement_journal.html', {'orders': page_obj})
 
-@staff_required
+@reports_access_required
 def objects_comparison(request):
     """Порівняння бюджетів об'єктів"""
     # Тільки дозволені склади
-    warehouses = get_allowed_warehouses(request.user)
+    warehouses = report_warehouses(request.user)
     data = []
 
     # Вираз для вартості
@@ -613,7 +613,7 @@ def global_audit_log(request):
 # ПЛАНУВАННЯ (PLANNING REPORT)
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def planning_report(request):
     """
     Звіт: План закупівель (на основі активних заявок).
@@ -623,7 +623,7 @@ def planning_report(request):
     # Вибираємо активні заявки (які ще не виконані і не відхилені)
     # Статуси: new, approved, purchasing
     # Фільтруємо по доступу
-    base_qs = restrict_warehouses_qs(Order.objects.all(), request.user)
+    base_qs = restrict_report_qs(Order.objects.all(), request.user)
 
     qs = base_qs.filter(status__in=['new', 'approved', 'purchasing']).select_related('created_by', 'warehouse').order_by('expected_date')
     qs, date_from, date_to = _apply_date_filter(qs, request, field='expected_date')
@@ -678,14 +678,14 @@ def planning_report(request):
 # РЕЙТИНГ ПОСТАЧАЛЬНИКІВ (SUPPLIERS RATING)
 # ==============================================================================
 
-@staff_required
+@reports_access_required
 def suppliers_rating(request):
     """
     Звіт: Рейтинг постачальників (на основі історії закупівель).
     """
     # Тут ми фільтруємо постачальників на основі доступних користувачу замовлень
     # Спочатку дістаємо всі доступні замовлення
-    allowed_orders = restrict_warehouses_qs(Order.objects.all(), request.user)
+    allowed_orders = restrict_report_qs(Order.objects.all(), request.user)
 
     # Фільтр по датах (за датою створення замовлення)
     allowed_orders, date_from, date_to = _apply_date_filter(

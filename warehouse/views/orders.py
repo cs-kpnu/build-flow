@@ -18,7 +18,8 @@ from ..services import inventory
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
 from .utils import log_audit, check_access, capture_order_snapshot, compute_order_diff, restrict_warehouses_qs
-from ..decorators import rate_limit, staff_required
+from ..decorators import rate_limit, staff_required, logistics_access_required
+from ..roles import can_ship
 
 # ==============================================================================
 # СПИСОК ЗАЯВОК (ORDER LIST)
@@ -224,7 +225,7 @@ def delete_order(request, pk):
 # ЛОГІСТИКА
 # ==============================================================================
 
-@staff_required
+@logistics_access_required
 def logistics_monitor(request):
     """
     Монітор логіста: заявки в статусі 'purchasing' (треба везти) та 'transit' (їдуть).
@@ -243,7 +244,7 @@ def logistics_monitor(request):
         'transit_orders': transit_orders
     })
 
-@staff_required
+@logistics_access_required
 def mark_order_shipped(request, pk):
     """
     Логіст позначає, що товар виїхав (status -> transit).
@@ -395,7 +396,8 @@ def print_order_pdf(request, pk):
         pk=pk
     )
     # Перевірка доступу
-    if not request.user.is_staff and not check_access(request.user, order.warehouse):
+    # Друк: менеджер, логіст (для відправки) або користувач складу заявки
+    if not can_ship(request.user) and not check_access(request.user, order.warehouse):
         return HttpResponse("⛔ Немає доступу", status=403)
 
     return render(request, 'warehouse/print_order.html', {'order': order})
@@ -408,7 +410,8 @@ def print_order_qr_labels(request, pk):
     QR-код кодує 'MAT:{material.pk}' для сканування при прийомі товару.
     """
     order = get_object_or_404(Order, pk=pk)
-    if not request.user.is_staff and not check_access(request.user, order.warehouse):
+    # Друк: менеджер, логіст (для відправки) або користувач складу заявки
+    if not can_ship(request.user) and not check_access(request.user, order.warehouse):
         return HttpResponse("⛔ Немає доступу", status=403)
     items = order.items.select_related('material').all()
     return render(request, 'warehouse/print_order_qr_labels.html', {

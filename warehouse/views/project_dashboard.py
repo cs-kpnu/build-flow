@@ -4,7 +4,7 @@ from django.db.models import Sum, F, DecimalField, ExpressionWrapper
 from django.utils import timezone
 from ..models import Transaction, StageLimit
 # Імпортуємо правильні функції з utils
-from .utils import get_user_warehouses, get_multi_warehouse_balance, restrict_warehouses_qs, get_stage_fact_map, work_writeoffs_qs
+from .utils import report_warehouses, get_multi_warehouse_balance, restrict_report_qs, get_stage_fact_map, work_writeoffs_qs
 
 @login_required
 def project_dashboard(request):
@@ -20,7 +20,7 @@ def project_dashboard(request):
 
     # 1. Гроші (Витрати)
     # Не-staff бачить лише дані своїх складів
-    user_txs = restrict_warehouses_qs(Transaction.objects.all(), request.user)
+    user_txs = restrict_report_qs(Transaction.objects.all(), request.user)
     # Переміщення між складами не є витратами, тому їх не рахуємо (як у звіті порівняння об'єктів)
     spent_txs = work_writeoffs_qs(user_txs)
 
@@ -36,7 +36,7 @@ def project_dashboard(request):
 
     # 3. Критичні залишки
     critical_items = []
-    warehouses = list(get_user_warehouses(request.user))
+    warehouses = list(report_warehouses(request.user))
     # Залишки всіх складів двома запитами замість окремих запитів на кожен склад
     balances = get_multi_warehouse_balance(warehouses)
 
@@ -60,7 +60,7 @@ def project_dashboard(request):
     # 4. Бетонування (KPI) - Приклад
     concrete_stages = []
     # Беремо ліміти для етапів
-    limits = list(restrict_warehouses_qs(
+    limits = list(restrict_report_qs(
         StageLimit.objects.select_related('stage', 'material'), request.user, 'stage__warehouse'
     ).order_by('stage__id')[:6])
     fact_map = get_stage_fact_map(limits)

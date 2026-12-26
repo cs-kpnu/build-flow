@@ -292,6 +292,83 @@
                         </a>
                     </li>
 
+                {% elif role_logistics %}
+                    <!-- === МЕНЮ ЛОГІСТА === -->
+                    <div class="sidebar-heading">Логістика</div>
+                    <li class="nav-item">
+                        <a href="{% url 'logistics_monitor' %}" class="nav-link {% if route_name == 'logistics_monitor' or route_name == 'logistics_dashboard' %}active{% endif %}">
+                            <i class="bi bi-truck"></i> Монітор відправок
+                        </a>
+                    </li>
+                {% elif role_finance %}
+                    <!-- === МЕНЮ ФІНАНСИСТА (лише перегляд звітів) === -->
+                    <div class="sidebar-heading">Звіти</div>
+                    <li class="nav-item">
+                        <a href="{% url 'reports_dashboard' %}" class="nav-link {% if route_name == 'reports_dashboard' %}active{% endif %}">
+                            <i class="bi bi-pie-chart"></i> Загальна аналітика
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'financial_report' %}" class="nav-link {% if route_name == 'financial_report' %}active{% endif %}">
+                            <i class="bi bi-cash-coin"></i> Фінансовий звіт
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'period_report' %}" class="nav-link {% if route_name == 'period_report' %}active{% endif %}">
+                            <i class="bi bi-table"></i> Оборотна відомість
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'stock_balance_report' %}" class="nav-link {% if route_name == 'stock_balance_report' %}active{% endif %}">
+                            <i class="bi bi-box-seam"></i> Залишки
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'procurement_journal' %}" class="nav-link {% if route_name == 'procurement_journal' %}active{% endif %}">
+                            <i class="bi bi-journal-text"></i> Журнал закупівель
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'writeoff_report' %}" class="nav-link {% if route_name == 'writeoff_report' %}active{% endif %}">
+                            <i class="bi bi-journal-minus"></i> Списання
+                        </a>
+                    </li>
+                    <div class="sidebar-heading">Аналітика</div>
+                    <li class="nav-item">
+                        <a href="{% url 'project_dashboard' %}" class="nav-link {% if route_name == 'project_dashboard' %}active{% endif %}">
+                            <i class="bi bi-graph-up-arrow"></i> По проекту
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'objects_comparison' %}" class="nav-link {% if route_name == 'objects_comparison' %}active{% endif %}">
+                            <i class="bi bi-bar-chart-steps"></i> Порівняння об'єктів
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'problem_areas' %}" class="nav-link {% if route_name == 'problem_areas' %}active{% endif %}">
+                            <i class="bi bi-exclamation-triangle"></i> Проблемні зони
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'concrete_analytics' %}" class="nav-link {% if route_name == 'concrete_analytics' %}active{% endif %}">
+                            <i class="bi bi-bricks"></i> Бетон
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'rebar_analytics' %}" class="nav-link {% if route_name == 'rebar_analytics' %}active{% endif %}">
+                            <i class="bi bi-grid-3x3"></i> Арматура
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'mechanisms_analytics' %}" class="nav-link {% if route_name == 'mechanisms_analytics' %}active{% endif %}">
+                            <i class="bi bi-truck-front"></i> Механізми
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'suppliers_rating' %}" class="nav-link {% if route_name == 'suppliers_rating' %}active{% endif %}">
+                            <i class="bi bi-people"></i> Постачальники
+                        </a>
+                    </li>
                 {% else %}
                     <!-- === МЕНЮ ПРОРАБА === -->
                     <div class="sidebar-heading">Прораб/Склад</div>

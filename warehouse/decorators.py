@@ -86,3 +86,31 @@ def group_required(*group_names):
                 raise PermissionDenied("⛔ У вас недостатньо прав для перегляду цієї сторінки.")
         return _wrapped_view
     return decorator
+
+
+def _role_required(check, message):
+    """Декоратор: вхід обов'язковий, далі перевірка ролі (інакше 403)."""
+    def decorator(view_func):
+        @wraps(view_func)
+        def _wrapped_view(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                from django.conf import settings
+                from django.shortcuts import redirect
+                return redirect(settings.LOGIN_URL)
+            if not check(request.user):
+                raise PermissionDenied(message)
+            return view_func(request, *args, **kwargs)
+        return _wrapped_view
+    return decorator
+
+
+def reports_access_required(view_func):
+    """Звіти: менеджер або фінансист (група Finance)."""
+    from .roles import can_view_reports
+    return _role_required(can_view_reports, "Звіти доступні менеджеру та фінансисту.")(view_func)
+
+
+def logistics_access_required(view_func):
+    """Логістика: менеджер або логіст (група Logistics)."""
+    from .roles import can_ship
+    return _role_required(can_ship, "Логістика доступна менеджеру та логісту.")(view_func)
