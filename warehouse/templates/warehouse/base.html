@@ -66,6 +66,9 @@
         /* --- ОСНОВНИЙ КОНТЕНТ --- */
         #content-wrapper {
             flex-grow: 1;
+            /* Без min-width: 0 flex-елемент розтягується за шириною вмісту, і на телефоні
+               сторінка ширша за екран (body має overflow-x: hidden, тож правий край обрізається) */
+            min-width: 0;
             margin-left: 280px;
             display: flex;
             flex-direction: column;
