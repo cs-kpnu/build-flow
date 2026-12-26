@@ -233,7 +233,9 @@
                     document.getElementById('photo-placeholder').innerHTML = '<i class="bi bi-check-lg fs-1"></i>';
                     
                     const fileName = document.getElementById('file-name');
-                    fileName.innerHTML = '<i class="bi bi-check-lg"></i> ' + this.files[0].name;
+                    const icon = document.createElement('i');
+                    icon.className = 'bi bi-check-lg';
+                    fileName.replaceChildren(icon, ' ' + this.files[0].name);
                     fileName.style.display = 'block';
                 }
             });

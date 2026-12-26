@@ -273,6 +273,18 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
+        // Вміст QR-коду надходить ззовні, тому вставляємо його лише як текст
+        function showScanMessage(cssClass, icon, label, value, valueTag) {
+            const span = document.createElement('span');
+            span.className = cssClass;
+            const i = document.createElement('i');
+            i.className = 'bi ' + icon + ' me-1';
+            const v = document.createElement(valueTag);
+            v.textContent = value;
+            span.append(i, label, v);
+            scanResult.replaceChildren(span);
+        }
+
         if (row) {
             const input = row.querySelector('.item-qty-input');
             // Підсвічуємо рядок
@@ -285,11 +297,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 input.focus();
                 input.select();
             }
-            scanResult.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-check-circle me-1"></i>Знайдено: <em>${row.querySelector('.fw-bold')?.textContent || decodedText}</em></span>`;
+            showScanMessage('text-success fw-bold', 'bi-check-circle', 'Знайдено: ',
+                row.querySelector('.fw-bold')?.textContent || decodedText, 'em');
             // Пауза перед закриттям (0.8 с)
             setTimeout(hideScanner, 800);
         } else {
-            scanResult.innerHTML = `<span class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Матеріал не знайдено: <code>${decodedText}</code></span>`;
+            showScanMessage('text-warning', 'bi-exclamation-triangle', 'Матеріал не знайдено: ', decodedText, 'code');
         }
     }
 
