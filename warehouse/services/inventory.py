@@ -349,3 +349,62 @@ def process_order_receipt(order, items_data, user, proof_photo=None, comment="")
         order.save(update_fields=['status'])
 
     return created_transactions
+
+# ==============================================================================
+# КОШИК: видалення та відновлення транзакцій без порушення залишків
+# ==============================================================================
+
+def _related_transactions(txn, manager):
+    """Транзакція разом з парною половиною переміщення (якщо це переміщення)."""
+    if txn.transfer_group_id:
+        return list(manager.filter(transfer_group_id=txn.transfer_group_id))
+    return [txn]
+
+
+def _check_balance_after(changes):
+    """
+    changes: {(warehouse, material): delta} — на скільки зміниться залишок.
+    Піднімає InsufficientStockError, якщо залишок стане від'ємним.
+    """
+    for (warehouse, material), delta in changes.items():
+        if delta < 0:
+            assert_stock_available(warehouse, material, -delta)
+
+
+def _balance_delta(txns, sign):
+    """Як зміниться залишок, якщо транзакції прибрати (sign=-1) чи повернути (sign=+1)."""
+    changes = {}
+    for t in txns:
+        key = (t.warehouse, t.material)
+        effect = t.quantity if t.transaction_type == 'IN' else -t.quantity
+        changes[key] = changes.get(key, Decimal("0")) + sign * effect
+    return changes
+
+
+@transaction.atomic
+def soft_delete_transaction(txn):
+    """
+    Переносить транзакцію в кошик. Переміщення переноситься цілком (обидві половини),
+    а прихід, який уже витрачено, видалити не можна: залишок став би від'ємним.
+    Повертає список перенесених транзакцій.
+    """
+    Material.objects.select_for_update().get(pk=txn.material_id)
+    txns = _related_transactions(txn, Transaction.objects)
+    _check_balance_after(_balance_delta(txns, -1))
+    for t in txns:
+        t.delete()
+    return txns
+
+
+@transaction.atomic
+def restore_transaction(txn):
+    """
+    Повертає транзакцію з кошика (переміщення — цілком). Списання не повертається,
+    якщо на складі вже немає стільки товару.
+    """
+    Material.objects.select_for_update().get(pk=txn.material_id)
+    txns = [t for t in _related_transactions(txn, Transaction.all_objects) if t.is_deleted]
+    _check_balance_after(_balance_delta(txns, +1))
+    for t in txns:
+        t.restore()
+    return txns
