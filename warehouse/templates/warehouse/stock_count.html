@@ -1,0 +1,203 @@
+{% extends 'warehouse/base.html' %}
+{% load warehouse_math %}
+
+{% block title %}Інвентаризація{% endblock %}
+
+{% block content %}
+<div class="container-fluid" style="max-width: 1000px;">
+
+    <div class="d-flex justify-content-between align-items-start mb-4 gap-2">
+        <div>
+            <h1 class="h4 fw-bold mb-1"><i class="bi bi-clipboard2-check me-2"></i>{% if step == 'done' %}Акт інвентаризації{% else %}Інвентаризація{% endif %}</h1>
+            <p class="text-muted small mb-0">
+                {% if warehouse %}{{ warehouse.name }}{% if step == 'done' %}, {{ today|date:"d.m.Y" }}{% endif %}{% else %}Порівнює те, що лежить на складі, з обліком. Так само переносять залишки з Excel.{% endif %}
+            </p>
+        </div>
+        {% if step == 'review' %}
+        <a href="{% url 'stock_count' %}?warehouse={{ warehouse.id }}" class="btn btn-outline-secondary">Скасувати</a>
+        {% elif step == 'done' %}
+        <button type="button" onclick="window.print()" class="btn btn-outline-secondary no-print"><i class="bi bi-printer me-1"></i>Друк</button>
+        {% endif %}
+    </div>
+
+    {% if errors %}
+    <div class="alert alert-danger">
+        <div class="fw-bold mb-1">{% if step == 'review' %}Ці рядки не враховано{% else %}Виправте кількість{% endif %}</div>
+        <ul class="mb-0 small">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if notes %}
+    <div class="alert alert-info small"><ul class="mb-0">{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul></div>
+    {% endif %}
+
+    {% if step == 'review' or step == 'done' %}
+    {# ===== РІЗНИЦЯ ===== #}
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
+            <div class="small text-muted">Нестача</div>
+            <div class="fs-4 fw-bold text-danger">{{ summary.shortage }}</div>
+            <div class="small text-muted">{{ summary.shortage_value|floatformat:2 }} грн</div>
+        </div></div></div>
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
+            <div class="small text-muted">Надлишок</div>
+            <div class="fs-4 fw-bold text-success">{{ summary.surplus }}</div>
+            <div class="small text-muted">{{ summary.surplus_value|floatformat:2 }} грн</div>
+        </div></div></div>
+        {% if step == 'review' %}
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
+            <div class="small text-muted">Збігається</div>
+            <div class="fs-4 fw-bold">{{ summary.same }}</div>
+        </div></div></div>
+        {% endif %}
+        <div class="col-6 col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
+            <div class="small text-muted">Нових у каталозі</div>
+            <div class="fs-4 fw-bold">{{ summary.new }}</div>
+        </div></div></div>
+    </div>
+
+    {% if step == 'review' and summary.new %}
+    <div class="alert alert-warning small">Матеріали з позначкою «Новий» буде додано в каталог. Якщо такий матеріал уже є під іншою назвою, скасуйте й виправте назву у файлі.</div>
+    {% endif %}
+    {% if summary.unpriced %}
+    <div class="alert alert-warning small">Без ціни: {{ summary.unpriced }}. Цей товар рахуватиметься по 0 грн.{% if step == 'review' %} Ціну можна вписати у файл, колонка «Ціна».{% endif %}</div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="small text-muted">
+                        <th class="ps-3">Матеріал</th>
+                        <th class="text-end">За обліком</th>
+                        <th class="text-end">Фактично</th>
+                        <th class="text-end">Різниця</th>
+                        <th class="text-end pe-3">Сума, грн</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in review %}
+                    <tr>
+                        <td class="ps-3">
+                            {% firstof row.material.name row.new.name %}
+                            {% if row.new %}<span class="badge bg-warning text-dark ms-1">Новий</span>{% endif %}
+                            <div class="small text-muted">{% firstof row.material.article row.new.article %}</div>
+                        </td>
+                        <td class="text-end text-nowrap">{{ row.expected|qty }}</td>
+                        <td class="text-end text-nowrap">{{ row.fact|qty }} {% firstof row.material.unit row.new.unit %}</td>
+                        <td class="text-end text-nowrap fw-bold {% if row.diff < 0 %}text-danger{% elif row.diff > 0 %}text-success{% else %}text-muted{% endif %}">{% if row.diff > 0 %}+{% endif %}{{ row.diff|qty }}</td>
+                        <td class="text-end text-nowrap pe-3">{% if row.value is None %}—{% else %}{{ row.value|floatformat:2 }}{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center text-muted py-4">Немає рядків для порівняння.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if step == 'review' %}
+        {% if summary.changes %}
+        <form method="post" id="applyForm" class="card border-0 shadow-sm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="apply">
+            <input type="hidden" name="warehouse" value="{{ warehouse.id }}">
+            <input type="hidden" name="payload" value="{{ payload }}">
+            <div class="card-body">
+                <label class="form-label" for="comment">Коментар</label>
+                <input type="text" name="comment" id="comment" class="form-control mb-3" maxlength="120" value="{{ comment }}" placeholder="Наприклад, хто рахував">
+                <p class="small text-muted">Надлишок стане приходом, нестача втратою. Матеріали, яких немає в цьому списку, не зміняться.</p>
+                <button type="submit" class="btn btn-primary btn-lg w-100">Провести різницю: {{ summary.changes }}</button>
+            </div>
+        </form>
+        {% else %}
+        <div class="alert alert-success mb-0">Різниці немає, проводити нічого.</div>
+        {% endif %}
+    {% else %}
+        {% if comment %}<p>Коментар: {{ comment }}</p>{% endif %}
+        <div class="alert alert-success no-print">Різницю проведено, залишки оновлено.</div>
+        <div class="d-flex gap-2 no-print">
+            <a href="{% url 'warehouse_detail' warehouse.id %}" class="btn btn-primary">Відкрити склад</a>
+            <a href="{% url 'stock_count' %}" class="btn btn-outline-secondary">Інший склад</a>
+        </div>
+    {% endif %}
+
+    {% else %}
+    {# ===== ВИБІР СКЛАДУ Й ПІДРАХУНОК ===== #}
+    <form method="get" class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <label class="form-label" for="warehouse">Склад</label>
+            <div class="d-flex gap-2">
+                <select name="warehouse" id="warehouse" class="form-select" required onchange="this.form.submit()">
+                    <option value="">Виберіть склад</option>
+                    {% for wh in warehouses %}
+                    <option value="{{ wh.id }}" {% if wh.id == warehouse.id %}selected{% endif %}>{{ wh.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-outline-primary">Вибрати</button>
+            </div>
+        </div>
+    </form>
+
+    {% if warehouse %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header py-3"><h2 class="h6 mb-0 fw-bold">З файлу Excel</h2></div>
+        <div class="card-body">
+            <p class="mb-3">Завантажте бланк і впишіть, скільки є насправді, або візьміть свою таблицю. Потрібні колонки «Назва» і «Кількість», за бажанням «Артикул», «Одиниця» й «Ціна». Спершу побачите різницю, без вашого підтвердження нічого не зміниться.</p>
+            <a href="{% url 'stock_count_sheet' %}?warehouse={{ warehouse.id }}" class="btn btn-outline-success mb-3"><i class="bi bi-file-earmark-arrow-down me-1"></i>Завантажити бланк</a>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="upload">
+                <input type="hidden" name="warehouse" value="{{ warehouse.id }}">
+                <label class="form-label" for="excel_file">Заповнений файл .xlsx</label>
+                <div class="row g-2">
+                    <div class="col-12 col-md"><input type="file" name="excel_file" id="excel_file" class="form-control" accept=".xlsx" required></div>
+                    <div class="col-12 col-md-auto"><button type="submit" class="btn btn-primary w-100">Перевірити файл</button></div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <form method="post" class="card border-0 shadow-sm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="manual">
+        <input type="hidden" name="warehouse" value="{{ warehouse.id }}">
+        <div class="card-header py-3"><h2 class="h6 mb-0 fw-bold">Порахувати тут</h2></div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr class="small text-muted"><th class="ps-3">Матеріал</th><th class="text-end">За обліком</th><th class="pe-3" style="width: 130px;">Фактично</th></tr></thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr>
+                        <td class="ps-3"><label for="fact_{{ row.material.id }}">{{ row.material.name }}</label><div class="small text-muted">{{ row.material.article|default:"" }}</div></td>
+                        <td class="text-end text-nowrap">{{ row.expected|qty }} {{ row.material.unit }}</td>
+                        <td class="pe-3"><input type="text" inputmode="decimal" name="fact_{{ row.material.id }}" id="fact_{{ row.material.id }}" value="{{ row.value }}" class="form-control text-end" autocomplete="off"></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="text-center text-muted py-4">Каталог порожній. Завантажте залишки з Excel, матеріали створяться самі.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if rows %}
+        <div class="card-body border-top">
+            <p class="small text-muted">Порожнє поле означає, що матеріал не рахували. Якщо його немає зовсім, впишіть 0.</p>
+            <button type="submit" class="btn btn-primary w-100">Перевірити різницю</button>
+        </div>
+        {% endif %}
+    </form>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        const form = document.getElementById('applyForm');
+        if (!form) return;
+        const button = form.querySelector('button[type="submit"]');
+        form.addEventListener('submit', function () { button.disabled = true; });
+        window.addEventListener('pageshow', function () { button.disabled = false; });
+    })();
+</script>
+{% endblock %}

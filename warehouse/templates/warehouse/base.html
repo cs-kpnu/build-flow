@@ -194,6 +194,11 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a href="{% url 'stock_count' %}" class="nav-link {% if route_name == 'stock_count' %}active{% endif %}">
+                            <i class="bi bi-clipboard2-check"></i> Інвентаризація
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a href="{% url 'transfer_journal' %}" class="nav-link {% if route_name == 'transfer_journal' %}active{% endif %}">
                             <i class="bi bi-arrow-left-right"></i> Переміщення
                         </a>

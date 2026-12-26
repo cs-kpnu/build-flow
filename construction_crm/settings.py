@@ -256,6 +256,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_X_ACCEL_REDIRECT = parse_bool(os.getenv("DJANGO_MEDIA_X_ACCEL_REDIRECT", "False"))
 
 
+# Форма інвентаризації має поле на кожен матеріал складу, типової 1000 полів мало
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+
+
 # --- DEFAULT PRIMARY KEY ---
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
