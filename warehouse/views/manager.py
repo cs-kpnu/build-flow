@@ -175,6 +175,14 @@ def order_reject(request, pk):
             )
             return redirect("manager_order_detail", pk=pk)
 
+        # Частина товару вже на складі, тож «Відхилено» було б неправдою
+        if order.items.filter(quantity_fact__gt=0).exists():
+            messages.error(
+                request,
+                "Частину заявки вже прийнято на склад. Закрити її можна на сторінці прийому.",
+            )
+            return redirect("confirm_receipt", pk=pk)
+
         reason = request.POST.get("reason", "Без пояснення")
         old_status = order.get_status_display()
         order.status = "rejected"

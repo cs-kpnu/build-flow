@@ -6,6 +6,8 @@
  * Відповідає за:
  * 1. Відображення прев'ю фотографії накладної/товару.
  * 2. Перемикання інтерфейсу між режимами "Оприбуткувати" та "Повернути постачальнику".
+ * 3. Показ прапорця "Решти не буде", коли привезли не все.
+ * 4. Захист від подвійного натискання кнопки.
  */
 
 window.ConfirmReceipt = {
@@ -13,6 +15,7 @@ window.ConfirmReceipt = {
     init: function() {
         this.initPhotoPreview();
         this.initRejectToggle();
+        this.initSubmitGuard();
     },
 
     /**
@@ -55,10 +58,28 @@ window.ConfirmReceipt = {
         const actReject = document.getElementById('actReject');
         const submitBtn = document.getElementById('mainSubmitBtn');
         const rejectBlock = document.getElementById('block-reject');
+        const closeBlock = document.getElementById('block-close');
+        const closeOrder = document.getElementById('closeOrder');
+        const qtyInputs = document.querySelectorAll('.item-qty-input');
 
         if (!actReject || !submitBtn || !rejectBlock) return;
 
+        // Прапорець "Решти не буде" потрібен, лише коли привезли не все
+        const updateCloseBlock = () => {
+            if (!closeBlock || !closeOrder) return;
+            const isPartial = Array.from(qtyInputs).some(
+                (input) => Number(input.value || 0) < Number(input.dataset.remaining || 0)
+            );
+            const show = isPartial && !actReject.checked;
+            closeBlock.style.display = show ? '' : 'none';
+            closeOrder.disabled = !show;
+        };
+
         const updateState = () => {
+            // При поверненні кількість не вводять
+            qtyInputs.forEach((input) => { input.disabled = actReject.checked; });
+            updateCloseBlock();
+
             if (actReject.checked) {
                 // РЕЖИМ: ПОВЕРНЕННЯ
                 rejectBlock.style.display = 'block';
@@ -80,9 +101,23 @@ window.ConfirmReceipt = {
 
         // Слухаємо зміни чекбокса
         actReject.addEventListener('change', updateState);
+        qtyInputs.forEach((input) => input.addEventListener('input', updateCloseBlock));
 
         // Встановлюємо початковий стан (на випадок, якщо браузер запам'ятав стан чекбокса при перезавантаженні)
         updateState();
+    },
+
+    /**
+     * Блокує кнопку після надсилання, щоб подвійне натискання не створило два прийоми
+     */
+    initSubmitGuard: function() {
+        const form = document.getElementById('receiptForm');
+        const submitBtn = document.getElementById('mainSubmitBtn');
+        if (!form || !submitBtn) return;
+
+        form.addEventListener('submit', () => { submitBtn.disabled = true; });
+        // Повернення кнопкою "Назад" показує збережену сторінку: розблоковуємо кнопку
+        window.addEventListener('pageshow', () => { submitBtn.disabled = false; });
     }
 };
 
