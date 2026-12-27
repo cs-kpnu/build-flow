@@ -90,6 +90,26 @@ jobs:
           DJANGO_ENV: production
           DJANGO_ALLOWED_HOSTS: localhost
 
+  # Запуск за README: образ складається, система стартує й відповідає
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start with docker compose
+        run: docker compose up --build --detach
+
+      - name: Wait for the app and set it up
+        run: |
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors \
+            http://localhost:8000/health/
+          docker compose exec -T web python manage.py init_rbac
+          docker compose exec -T web pg_dump --version
+
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+
   # Бейдж покриття без зовнішніх сервісів: після пушу в main записує
   # coverage.json у гілку badges, а shields.io малює з нього бейдж у README.
   coverage-badge:

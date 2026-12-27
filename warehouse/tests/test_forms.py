@@ -9,6 +9,8 @@ from io import BytesIO
 
 from django.core.files.uploadedfile import InMemoryUploadedFile, SimpleUploadedFile
 
+from PIL import Image
+
 from warehouse.forms import TransactionForm, OrderForm, ProfileUpdateForm
 from warehouse.tests.base import BaseTestCase
 
@@ -20,8 +22,6 @@ from warehouse.tests.base import BaseTestCase
 
 def make_image_file(name="test.png", size_kb=10):
     """Returns an InMemoryUploadedFile with a real PNG."""
-    from PIL import Image
-
     img = Image.new("RGB", (100, 100), color="red")
     buf = BytesIO()
     img.save(buf, format="PNG")
@@ -159,11 +159,7 @@ class OrderFormIDORProtectionTests(BaseTestCase):
         self.assertIn("request_photo", form.errors)
 
     def test_pdf_rejected_by_imagefield(self):
-        """
-        request_photo is an ImageField — Django/Pillow rejects PDF bytes even
-        though the custom extension check permits 'pdf'.  The field-level error
-        wins before our clean_ method is reached.
-        """
+        """Сторінка пропонує лише фото, і сервер приймає те саме."""
         data = self._build_order_data(self.wh_main)
         pdf_file = SimpleUploadedFile(
             "invoice.pdf", b"%PDF-1.4 fake", content_type="application/pdf"
@@ -173,6 +169,27 @@ class OrderFormIDORProtectionTests(BaseTestCase):
         )
         self.assertFalse(form.is_valid())
         self.assertIn("request_photo", form.errors)
+
+    def test_request_photo_follows_the_same_rules_as_other_photos(self):
+        buffer = BytesIO()
+        Image.new("RGB", (4, 4), "white").save(buffer, "BMP")
+        form = OrderForm(
+            data=self._build_order_data(self.wh_main),
+            files={"request_photo": SimpleUploadedFile("a.bmp", buffer.getvalue())},
+            user=self.foreman_user,
+        )
+        self.assertIn("request_photo", form.errors)
+
+    def test_order_with_a_saved_photo_can_be_edited(self):
+        order = self.make_order()
+        order.request_photo = "orders/requests/moved-to-another-disk.jpg"
+        order.save()
+        form = OrderForm(
+            data=self._build_order_data(self.wh_main),
+            instance=order,
+            user=self.foreman_user,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
 
     def test_no_user_kwarg_does_not_crash(self):
         """OrderForm without user kwarg should not crash (user=None path)."""

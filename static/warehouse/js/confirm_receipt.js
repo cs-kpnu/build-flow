@@ -49,6 +49,11 @@ window.ConfirmReceipt = {
                 };
 
                 reader.readAsDataURL(file);
+            } else {
+                // Фото прибрали або воно не відкрилося
+                if (previewContainer) previewContainer.style.display = 'none';
+                if (cameraLabel) cameraLabel.classList.remove('active');
+                if (cameraText) cameraText.innerText = "Натисніть, щоб зробити фото";
             }
         });
     },

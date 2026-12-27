@@ -139,7 +139,7 @@ window.CreateOrder = {
             
             if (files && files[0]) {
                 fileInput.files = files; // Присвоюємо файл в інпут
-                handleFile(files[0]);
+                fileInput.dispatchEvent(new Event('change', { bubbles: true }));
             }
         });
 
