@@ -481,7 +481,9 @@ JAZZMIN_SETTINGS = {
     },
     "default_icon_parents": "fas fa-folder",
     "default_icon_children": "fas fa-circle",
-    "related_modal_active": True,
+    # Вбудоване вікно (iframe) блокує наш CSP, тож пов'язані записи відкриваються
+    # у звичайному окремому вікні
+    "related_modal_active": False,
     "custom_css": None,
     "custom_js": None,
     "use_google_fonts_cdn": False,

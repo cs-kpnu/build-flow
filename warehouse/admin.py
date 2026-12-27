@@ -16,7 +16,7 @@ from .models import (
 )
 
 from .services import inventory
-from .services.pricing import refresh_material_price
+from .views.utils import log_audit
 
 # --- INLINES (Вкладені таблиці) ---
 
@@ -25,6 +25,8 @@ class OrderItemInline(TabularInline):
     model = OrderItem
     extra = 1
     raw_id_fields = ["material"]
+    # Прийняте завжди дорівнює приходам, тож змінюється лише разом із ними на сайті
+    readonly_fields = ["quantity_fact"]
 
 
 class SupplierPriceInline(TabularInline):
@@ -110,10 +112,13 @@ class TransactionAdmin(admin.ModelAdmin):
     search_fields = ("material__name", "description", "waybill_number")
     date_hierarchy = "date"
 
-    def save_model(self, request, obj, form, change):
-        inventory.lock_materials([obj.material_id])
-        super().save_model(request, obj, form, change)
-        refresh_material_price(obj.material)
+    # Лише перегляд: форма адмінки не перевіряла залишок і не писала в журнал дій, тож
+    # могла зробити мінус на складі. Операції додають і виправляють на сайті
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
     # Видалення йде тим самим шляхом, що й на сайті: у кошик, з перевіркою залишку
     # й разом з другою половиною переміщення. Типове видалення адмінки цього не робить.
@@ -127,6 +132,7 @@ class TransactionAdmin(admin.ModelAdmin):
                 continue
             try:
                 inventory.soft_delete_transaction(txn, request.user)
+                log_audit(request, "DELETE", txn, old_val=f"Операція: {txn}")
             except inventory.InsufficientStockError as e:
                 self.message_user(
                     request,

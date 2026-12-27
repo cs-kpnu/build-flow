@@ -79,6 +79,9 @@
                 <i class="bi bi-printer me-1"></i>Друк
             </button>
             {% if user.is_staff %}
+            <a href="{% url 'object_detail' warehouse.id %}" class="btn btn-outline-secondary">
+                <i class="bi bi-gear me-1"></i>Етапи
+            </a>
             <a href="{% url 'stock_count' %}?warehouse={{ warehouse.id }}" class="btn btn-outline-primary">
                 <i class="bi bi-clipboard2-check me-1"></i>Інвентаризація
             </a>

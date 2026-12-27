@@ -22,7 +22,7 @@
                 </form>
                 
                 {% if user.is_staff %}
-                <a href="/admin/warehouse/material/add/" class="btn btn-success ms-3 text-nowrap" target="_blank">
+                <a href="{% url 'material_create' %}" class="btn btn-success ms-3 text-nowrap">
                     <i class="bi bi-plus-lg"></i> Додати
                 </a>
                 <a href="{% url 'import_materials' %}" class="btn btn-outline-success ms-2 text-nowrap">

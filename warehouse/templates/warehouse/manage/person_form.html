@@ -1,0 +1,55 @@
+{% extends 'warehouse/base.html' %}
+
+{% block title %}{% if person %}{{ person.username }}{% else %}Нова людина{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0" style="max-width: 760px;">
+    <a href="{% url 'people' %}" class="text-decoration-none text-secondary"><i class="bi bi-arrow-left"></i> Назад</a>
+    <h1 class="h4 fw-bold mt-2 mb-3">{% if person %}{% firstof person.get_full_name person.username %}{% else %}Нова людина{% endif %}</h1>
+
+    <form method="post" autocomplete="off" class="card border-0 shadow-sm mb-4">
+        <div class="card-body p-4">
+            {% csrf_token %}
+            {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+            {% for field in form %}
+            {% if field.name == "role" or field.name == "warehouses" %}
+            <fieldset class="mb-3">
+                <legend class="form-label fw-bold fs-6">{{ field.label }}</legend>
+                {% for option in field %}
+                <div class="form-check py-1">
+                    {{ option.tag }}
+                    <label class="form-check-label" for="{{ option.id_for_label }}">{{ option.choice_label }}</label>
+                </div>
+                {% endfor %}
+                {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+            </fieldset>
+            {% else %}
+            {% include 'warehouse/manage/_field.html' %}
+            {% endif %}
+            {% endfor %}
+            {% if not person %}<p class="small text-muted">Після збереження система покаже тимчасовий пароль.</p>{% endif %}
+            <button type="submit" class="btn btn-primary btn-lg w-100"><i class="bi bi-check-lg me-1"></i>Зберегти</button>
+        </div>
+    </form>
+
+    {% if person %}
+    <div class="d-flex flex-wrap gap-2 justify-content-center">
+        <form method="post" action="{% url 'person_password' person.pk %}" onsubmit="return confirm('Дати новий пароль? Старий одразу перестане діяти.')">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-primary"><i class="bi bi-key me-1"></i>Новий пароль</button>
+        </form>
+        <form method="post" action="{% url 'person_access' person.pk %}">
+            {% csrf_token %}
+            {% if person.is_active %}
+            <input type="hidden" name="active" value="0">
+            <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Вимкнути вхід? Заявки й операції людини залишаться.')"><i class="bi bi-person-slash me-1"></i>Вимкнути вхід</button>
+            {% else %}
+            <input type="hidden" name="active" value="1">
+            <button type="submit" class="btn btn-outline-success"><i class="bi bi-person-check me-1"></i>Увімкнути вхід</button>
+            {% endif %}
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

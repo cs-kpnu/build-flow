@@ -1,6 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
 from django.db.models import Sum, Q
@@ -156,6 +157,23 @@ class Material(models.Model):
     def __str__(self):
         return f"{self.name} ({self.unit})"
 
+    def clean(self):
+        """
+        Два матеріали з однією назвою не розрізнити у списку, а Excel не знає, якому
+        з них дати кількість. Старі однакові записи можна змінювати, не чіпаючи назви.
+        """
+        super().clean()
+        self.name = (self.name or "").strip()
+        same = Material.objects.filter(name__iexact=self.name).exclude(pk=self.pk)
+        old_name = Material.objects.filter(pk=self.pk).values_list("name", flat=True)
+        if same.exists() and self.name not in old_name:
+            raise ValidationError(
+                {
+                    "name": "Матеріал із такою назвою вже є. Додайте до назви розмір, "
+                    "марку чи виробника."
+                }
+            )
+
     @property
     def total_stock(self):
         """
@@ -231,8 +249,9 @@ class Order(SoftDeleteMixin, models.Model):
         ("critical", "Критичний 🔥"),
     ]
 
+    # PROTECT: разом з об'єктом зникли б його заявки, повз кошик
     warehouse = models.ForeignKey(
-        Warehouse, on_delete=models.CASCADE, verbose_name="Куди (Склад)"
+        Warehouse, on_delete=models.PROTECT, verbose_name="Куди (Склад)"
     )
     status = models.CharField(
         "Статус", max_length=20, choices=STATUS_CHOICES, default="new"
@@ -388,9 +407,10 @@ class Transaction(SoftDeleteMixin, models.Model):
         blank=True,
         related_name="transactions",
     )
+    # PROTECT: без етапу списання зникли б зі звітів план/факт
     stage = models.ForeignKey(
         ConstructionStage,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         verbose_name="Етап робіт",

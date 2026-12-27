@@ -5,7 +5,7 @@ from django.db import transaction
 from django.urls import reverse
 from ..client_ip import get_client_ip
 from ..models import Transaction, Warehouse, Material, AuditLog
-from ..services.cache_utils import get_user_warehouse_ids, get_materials_for_select
+from ..services.cache_utils import get_materials_for_select
 import datetime
 import json
 import logging
@@ -20,13 +20,14 @@ logger = logging.getLogger("warehouse")
 
 def get_allowed_warehouses(user):
     """
-    Повертає QuerySet складів, до яких користувач має доступ.
-    Результат IDs беруться з кешу (cache_utils.get_user_warehouse_ids).
+    Повертає QuerySet складів, до яких користувач має доступ: менеджер до всіх, решта
+    лише до призначених у профілі.
     """
-    ids = get_user_warehouse_ids(user)
-    if not ids:
+    if not user.is_authenticated:
         return Warehouse.objects.none()
-    return Warehouse.objects.filter(pk__in=ids)
+    if user.is_superuser or user.is_staff:
+        return Warehouse.objects.all()
+    return Warehouse.objects.filter(userprofile__user=user)
 
 
 def restrict_warehouses_qs(qs, user, warehouse_field="warehouse"):
@@ -124,14 +125,12 @@ def get_user_warehouses(user):
 def check_access(user, warehouse):
     """
     Перевіряє, чи має користувач доступ до конкретного складу (об'єкт або ID).
-    Використовує кешовані IDs — без зайвого DB-запиту.
     """
     if user.is_superuser or user.is_staff:
         return True
 
     wh_id = warehouse.id if hasattr(warehouse, "id") else warehouse
-    allowed_ids = get_user_warehouse_ids(user)
-    return wh_id in allowed_ids
+    return get_allowed_warehouses(user).filter(pk=wh_id).exists()
 
 
 # ==============================================================================

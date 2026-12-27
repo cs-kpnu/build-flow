@@ -1,0 +1,62 @@
+{% extends 'warehouse/base.html' %}
+{% load static %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Список матеріалів має вийти за межі таблиці, а сама таблиця вміститися в телефон */
+    .rows-table { table-layout: fixed; }
+    .rows-table .ts-wrapper { min-width: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0" style="max-width: 760px;">
+    <a href="{{ back }}" class="text-decoration-none text-secondary"><i class="bi bi-arrow-left"></i> Назад</a>
+    <h1 class="h4 fw-bold mt-2 mb-3">{{ page_title }}</h1>
+
+    <form method="post" autocomplete="off">
+        {% csrf_token %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+                {% for field in form %}{% include 'warehouse/manage/_field.html' %}{% endfor %}
+            </div>
+        </div>
+
+        {% if rows %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header border-0 pt-3">
+                <h2 class="h5 fw-bold mb-1">{{ rows.title }}</h2>
+                <p class="text-muted small mb-0">{{ rows.note }}</p>
+            </div>
+            <div class="card-body px-0">
+                {{ rows.formset.management_form }}
+                {% for error in rows.formset.non_form_errors %}<div class="alert alert-danger mx-3">{{ error }}</div>{% endfor %}
+                <table class="table table-borderless align-middle mb-0 rows-table">
+                    <tbody id="formset-container">
+                        {% for row in rows.formset %}{% include 'warehouse/manage/_row.html' %}{% endfor %}
+                    </tbody>
+                </table>
+                <template id="empty-form">{% include 'warehouse/manage/_row.html' with row=rows.formset.empty_form %}</template>
+                <button type="button" id="add-item-btn" class="btn btn-outline-primary ms-3 mt-2"><i class="bi bi-plus-lg me-1"></i>Додати матеріал</button>
+            </div>
+        </div>
+        {% endif %}
+
+        <button type="submit" class="btn btn-primary btn-lg w-100"><i class="bi bi-check-lg me-1"></i>Зберегти</button>
+    </form>
+
+    {% if delete_url %}
+    <form method="post" action="{{ delete_url }}" class="text-center mt-3" onsubmit="return confirm('Видалити? Повернути буде не можна. {{ delete_note|default:''|escapejs }}')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-link text-danger"><i class="bi bi-trash me-1"></i>Видалити</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if rows %}<script src="{% static 'warehouse/js/create_order.js' %}"></script>{% endif %}
+{% endblock %}

@@ -1,15 +1,15 @@
 """
 Кеш-утиліти для часто запитуваних lookups.
 
+Доступ до складів тут не кешується: локальний кеш у кожного процесу gunicorn свій, і
+людина ще кілька хвилин бачила б об'єкт, доступ до якого вже забрали.
+
 Стратегія:
-- Кешуємо списки ID, а не QuerySet-и (QuerySet-и lazy і не серіалізуються).
-- Повертаємо .filter(pk__in=ids) — один SELECT з індексом, без зайвих JOIN-ів.
+- Кешуємо прості списки, а не QuerySet-и (QuerySet-и lazy і не серіалізуються).
 - TTL = 5 хвилин (300 сек) — відповідає CACHES['default']['TIMEOUT'].
 - Інвалідація через сигнали (signals.py).
 
 Ключі:
-  wh_all_ids          — список pk всіх складів
-  wh_ids_user:{pk}    — список pk складів для конкретного юзера
   mat_select          — список (id, name, unit, article) для autocomplete
 """
 
@@ -19,63 +19,6 @@ from django.core.cache import cache
 logger = logging.getLogger("warehouse")
 
 TIMEOUT = 300  # 5 хвилин
-
-# --------------------------------------------------------------------------- #
-# СКЛАДИ                                                                       #
-# --------------------------------------------------------------------------- #
-
-_KEY_WH_ALL = "wh_all_ids"
-_KEY_WH_USER = "wh_ids_user:{pk}"
-
-
-def get_all_warehouse_ids():
-    """Повертає list[int] pk усіх складів. Кешує на TIMEOUT."""
-    from warehouse.models import Warehouse
-
-    cached = cache.get(_KEY_WH_ALL)
-    if cached is not None:
-        return cached
-    ids = list(Warehouse.objects.values_list("pk", flat=True))
-    cache.set(_KEY_WH_ALL, ids, TIMEOUT)
-    return ids
-
-
-def get_user_warehouse_ids(user):
-    """
-    Повертає list[int] pk складів, доступних користувачу.
-    Staff/superuser отримують усі склади.
-    Результат кешується окремо для кожного user.pk.
-    """
-    if not user.is_authenticated:
-        return []
-
-    if user.is_superuser or user.is_staff:
-        return get_all_warehouse_ids()
-
-    key = _KEY_WH_USER.format(pk=user.pk)
-    cached = cache.get(key)
-    if cached is not None:
-        return cached
-
-    if hasattr(user, "profile") and hasattr(user.profile, "warehouses"):
-        ids = list(user.profile.warehouses.values_list("pk", flat=True))
-    else:
-        ids = []
-
-    cache.set(key, ids, TIMEOUT)
-    return ids
-
-
-def invalidate_warehouse_cache(user_pk=None):
-    """
-    Інвалідує кеш складів.
-    user_pk=None → очищає загальний список (при CREATE/DELETE складу).
-    user_pk=int  → очищає список для конкретного юзера (при зміні прав).
-    """
-    cache.delete(_KEY_WH_ALL)
-    if user_pk is not None:
-        cache.delete(_KEY_WH_USER.format(pk=user_pk))
-
 
 # --------------------------------------------------------------------------- #
 # МАТЕРІАЛИ (для autocomplete / Select-ів)                                    #
