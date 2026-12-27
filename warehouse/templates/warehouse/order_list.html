@@ -72,11 +72,11 @@
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label small fw-bold text-muted mb-1">З дати</label>
-                    <input type="date" name="date_from" class="form-control form-control-sm" value="{{ f_date_from|default:'' }}">
+                    <input type="date" name="date_from" class="form-control form-control-sm" value="{{ f_date_from|date:'Y-m-d' }}">
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label small fw-bold text-muted mb-1">По дату</label>
-                    <input type="date" name="date_to" class="form-control form-control-sm" value="{{ f_date_to|default:'' }}">
+                    <input type="date" name="date_to" class="form-control form-control-sm" value="{{ f_date_to|date:'Y-m-d' }}">
                 </div>
                 <div class="col-6 col-md-3">
                     <div class="btn-group w-100">
@@ -215,7 +215,7 @@
                 <ul class="pagination pagination-sm justify-content-center mb-0">
                     {% if orders.has_previous %}
                     <li class="page-item">
-                        <a class="page-link" href="?page={{ orders.previous_page_number }}{% if f_status %}&status={{ f_status }}{% endif %}{% if f_date_from %}&date_from={{ f_date_from }}{% endif %}">
+                        <a class="page-link" href="{% querystring page=orders.previous_page_number %}">
                             <i class="bi bi-chevron-left"></i>
                         </a>
                     </li>
@@ -226,14 +226,14 @@
                             <li class="page-item active"><span class="page-link">{{ i }}</span></li>
                         {% elif i > orders.number|add:'-3' and i < orders.number|add:'3' %}
                             <li class="page-item">
-                                <a class="page-link" href="?page={{ i }}{% if f_status %}&status={{ f_status }}{% endif %}{% if f_date_from %}&date_from={{ f_date_from }}{% endif %}">{{ i }}</a>
+                                <a class="page-link" href="{% querystring page=i %}">{{ i }}</a>
                             </li>
                         {% endif %}
                     {% endfor %}
 
                     {% if orders.has_next %}
                     <li class="page-item">
-                        <a class="page-link" href="?page={{ orders.next_page_number }}{% if f_status %}&status={{ f_status }}{% endif %}{% if f_date_from %}&date_from={{ f_date_from }}{% endif %}">
+                        <a class="page-link" href="{% querystring page=orders.next_page_number %}">
                             <i class="bi bi-chevron-right"></i>
                         </a>
                     </li>

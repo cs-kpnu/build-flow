@@ -1,0 +1,82 @@
+{% extends 'warehouse/base.html' %}
+{% load warehouse_math %}
+
+{% block title %}План і факт{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <h1 class="h4 fw-bold mb-1"><i class="bi bi-clipboard-check me-2 text-primary"></i>План і факт</h1>
+    <p class="text-muted small">Скільки матеріалу заплановано на кожен етап і скільки вже списано на роботи.</p>
+
+    <form method="get" class="card border-0 shadow-sm mb-3 no-print">
+        <div class="card-body row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-bold text-muted" for="pfWarehouse">Об'єкт</label>
+                <select name="warehouse" id="pfWarehouse" class="form-select">
+                    <option value="">Усі об'єкти</option>
+                    {% for wh in warehouses %}
+                    <option value="{{ wh.id }}" {% if f_warehouse == wh.id %}selected{% endif %}>{{ wh.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-bold text-muted" for="pfCategory">Категорія</label>
+                <select name="category" id="pfCategory" class="form-select">
+                    <option value="">Усі категорії</option>
+                    {% for c in categories %}
+                    <option value="{{ c.id }}" {% if f_category == c.id %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1">Показати</button>
+                <button type="submit" name="export" value="excel" class="btn btn-success"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
+            </div>
+        </div>
+    </form>
+
+    {% if over_count %}
+    <div class="alert alert-danger">Позицій із перевитратою: {{ over_count }}.</div>
+    {% endif %}
+    {% if without_stage_count or unplanned_count %}
+    <div class="alert alert-warning small">
+        {% if without_stage_count %}<div>Списань на роботи без етапу: {{ without_stage_count }}. У таблиці їх немає, бо етап не вказано.</div>{% endif %}
+        {% if unplanned_count %}<div>Списань матеріалу, якого немає в плані етапу: {{ unplanned_count }}. У таблиці їх немає, бо нема з чим порівняти.</div>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Матеріал</th>
+                        <th>Стан</th>
+                        <th>Етап</th>
+                        <th class="text-end">План</th>
+                        <th class="text-end">Факт</th>
+                        <th class="text-end pe-3">Залишок</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr>
+                        <td class="ps-3 fw-bold">{{ row.material }}</td>
+                        <td>
+                            <span class="badge {% if row.status == 'over' %}bg-danger{% elif row.status == 'warning' %}bg-warning text-dark{% else %}bg-success{% endif %}">{{ row.status_label }}</span>
+                            {% if row.percent is not None %}<div class="small text-muted">{{ row.percent }}%</div>{% endif %}
+                        </td>
+                        <td>{{ row.stage }}<div class="small text-muted">{{ row.warehouse }}</div></td>
+                        <td class="text-end text-nowrap">{{ row.plan|qty }} {{ row.unit }}</td>
+                        <td class="text-end text-nowrap fw-bold">{{ row.fact|qty }} {{ row.unit }}</td>
+                        <td class="text-end pe-3 text-nowrap {% if row.left < 0 %}text-danger fw-bold{% endif %}">{{ row.left|qty }} {{ row.unit }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center text-muted py-5">Планів для цього вибору немає.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

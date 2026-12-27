@@ -204,11 +204,11 @@
                     <form method="get" class="row g-2 align-items-end filter-card p-2 rounded">
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-muted mb-1">З дати</label>
-                            <input type="date" name="date_from" class="form-control form-control-sm" value="{{ f_date_from|default:'' }}">
+                            <input type="date" name="date_from" class="form-control form-control-sm" value="{{ f_date_from|date:'Y-m-d' }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-muted mb-1">По дату</label>
-                            <input type="date" name="date_to" class="form-control form-control-sm" value="{{ f_date_to|default:'' }}">
+                            <input type="date" name="date_to" class="form-control form-control-sm" value="{{ f_date_to|date:'Y-m-d' }}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-muted mb-1">Тип</label>

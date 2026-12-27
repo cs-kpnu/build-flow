@@ -1,4 +1,4 @@
-from django.db.models import Sum, Q
+from django.db.models import DecimalField, F, Sum, Q
 from django.http import Http404, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -6,6 +6,7 @@ from django.urls import reverse
 from ..client_ip import get_client_ip
 from ..models import Transaction, Warehouse, Material, AuditLog
 from ..services.cache_utils import get_user_warehouse_ids, get_materials_for_select
+import datetime
 import json
 import logging
 from decimal import Decimal
@@ -60,6 +61,29 @@ def enforce_warehouse_access_or_404(user, warehouse):
     # Перевірка: чи є цей склад у дозволених
     if not allowed.filter(pk=warehouse.pk).exists():
         raise Http404("Склад не знайдено або доступ заборонено.")
+
+
+def parse_date_param(value):
+    """Дата з GET-параметра або None, якщо її не задано чи вона незрозуміла."""
+    if not value:
+        return None
+    try:
+        return datetime.date.fromisoformat(str(value).strip())
+    except (ValueError, TypeError):
+        return None
+
+
+def requested_id(request, name):
+    """
+    Номер запису з GET-параметра або None, якщо його не задано. Нечислове значення
+    означає сторінку, якої немає, а не помилку сервера.
+    """
+    raw = request.GET.get(name)
+    if not raw:
+        return None
+    if not raw.isdecimal() or len(raw) > 18:
+        raise Http404("Такого запису немає.")
+    return int(raw)
 
 
 def report_warehouses(user):
@@ -214,6 +238,58 @@ def get_multi_warehouse_balance(warehouses):
             result[row["warehouse_id"]][mat] = qty
 
     return result
+
+
+def low_stock_by_warehouse(warehouses):
+    """
+    Матеріали, яких на конкретному об'єкті лишилося не більше мінімуму. Сума по фірмі
+    сховала б порожній об'єкт за повним складом, тому кожен рахуємо окремо, а в elsewhere
+    показуємо, скільки є на інших із цих складів: може, досить перемістити.
+    Найгірші (найменша частка від мінімуму) йдуть першими.
+    """
+    warehouses = list(warehouses)
+    balances = get_multi_warehouse_balance(warehouses)
+    items = []
+    for warehouse in warehouses:
+        for material, quantity in balances.get(warehouse.id, {}).items():
+            if not material.min_limit or quantity > material.min_limit:
+                continue
+            elsewhere = sum(
+                balance.get(material, 0)
+                for pk, balance in balances.items()
+                if pk != warehouse.id
+            )
+            items.append(
+                {
+                    "warehouse": warehouse,
+                    "material": material,
+                    "quantity": quantity,
+                    "elsewhere": max(elsewhere, 0),
+                }
+            )
+    items.sort(
+        key=lambda i: (
+            i["quantity"] / i["material"].min_limit,
+            i["material"].name,
+            i["warehouse"].name,
+        )
+    )
+    return items
+
+
+def spent_by_warehouse(warehouses):
+    """Витрати на роботи та втрати за весь час: {warehouse_id: сума}."""
+    rows = (
+        work_writeoffs_qs(Transaction.objects.filter(warehouse__in=warehouses))
+        .values("warehouse_id")
+        .annotate(
+            s=Sum(
+                F("quantity") * F("price"),
+                output_field=DecimalField(max_digits=20, decimal_places=2),
+            )
+        )
+    )
+    return {row["warehouse_id"]: row["s"] or Decimal("0.00") for row in rows}
 
 
 def get_stage_fact_map(limits):

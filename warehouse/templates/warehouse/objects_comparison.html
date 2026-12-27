@@ -36,28 +36,28 @@
                         <th>Бюджет</th>
                         <th>Витрачено</th>
                         <th>% Використання</th>
-                        <th class="text-end pe-4">Залишок</th>
+                        <th class="text-end pe-4">Залишок бюджету</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in data %}
                     <tr>
                         <td class="text-start ps-4 fw-bold">{{ row.name }}</td>
-                        <td>{{ row.budget|floatformat:2 }} ₴</td>
-                        <td class="fw-bold text-danger">{{ row.spent|floatformat:2 }} ₴</td>
+                        <td>{% if row.budget %}{{ row.budget|floatformat:"2g" }} ₴{% else %}<span class="text-muted">не задано</span>{% endif %}</td>
+                        <td class="fw-bold text-danger">{{ row.spent|floatformat:"2g" }} ₴</td>
                         <td>
                             <div class="d-flex align-items-center justify-content-center">
                                 <div class="progress flex-grow-1 me-2" style="height: 6px; max-width: 100px;">
                                     <div class="progress-bar {% if row.percent > 100 %}bg-danger{% elif row.percent > 80 %}bg-warning{% else %}bg-success{% endif %}" 
                                          role="progressbar" 
-                                         style="width: {{ row.percent }}%">
+                                         style="width: {% if row.percent > 100 %}100{% else %}{{ row.percent }}{% endif %}%">
                                     </div>
                                 </div>
-                                <small class="fw-bold">{{ row.percent|floatformat:0 }}%</small>
+                                <small class="fw-bold">{% if row.budget %}{{ row.percent }}%{% else %}—{% endif %}</small>
                             </div>
                         </td>
-                        <td class="text-end pe-4 fw-bold text-success">
-                            {{ row.diff|floatformat:2 }} ₴
+                        <td class="text-end pe-4 fw-bold {% if row.diff < 0 %}text-danger{% else %}text-success{% endif %}">
+                            {% if row.budget %}{{ row.diff|floatformat:"2g" }} ₴{% else %}—{% endif %}
                         </td>
                     </tr>
                     {% empty %}

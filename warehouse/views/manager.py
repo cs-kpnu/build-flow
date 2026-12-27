@@ -13,6 +13,7 @@ from .utils import (
     notify_comment,
     get_allowed_warehouses,
     enforce_warehouse_access_or_404,
+    low_stock_by_warehouse,
 )
 from ..decorators import staff_required
 
@@ -67,13 +68,13 @@ def dashboard(request):
     # Ліміт 10 для дашборду
     recent_orders = recent_orders[:10]
 
-    low_stock = inventory.low_stock_materials()
+    low_stock = low_stock_by_warehouse(allowed_warehouses)
 
     context = {
         "stats": orders_stat,
         "recent_orders": recent_orders,
-        "low_stock_materials": low_stock[:5],
-        "low_stock_count": low_stock.count(),
+        "low_stock_items": low_stock[:5],
+        "low_stock_count": len(low_stock),
         "unpriced_orders": purchasing.receipts_without_price()
         .filter(warehouse__in=allowed_warehouses)
         .values("order")

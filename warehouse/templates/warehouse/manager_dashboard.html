@@ -258,16 +258,17 @@
                 </div>
                 <div class="card-body p-0" style="max-height: 360px; overflow-y: auto;">
                     <ul class="list-group list-group-flush">
-                        {% for material in low_stock_materials %}
+                        {% for item in low_stock_items %}
                         <li class="list-group-item critical-item py-3">
                             <div class="d-flex justify-content-between align-items-start">
                                 <div>
-                                    <div class="fw-bold text-body">{{ material.name }}</div>
+                                    <div class="fw-bold text-body">{{ item.material.name }}</div>
                                     <small class="text-muted d-block">
-                                        Залишилось <span class="text-danger fw-bold">{{ material.stock|qty }} {{ material.unit }}</span>, мінімум {{ material.min_limit|qty }}
+                                        {{ item.warehouse.name }}: <span class="text-danger fw-bold">{{ item.quantity|qty }} {{ item.material.unit }}</span>, мінімум {{ item.material.min_limit|qty }}
                                     </small>
+                                    {% if item.elsewhere %}<small class="text-muted d-block">На інших складах: {{ item.elsewhere|qty }} {{ item.material.unit }}</small>{% endif %}
                                 </div>
-                                <a href="{% url 'material_detail' material.pk %}" class="btn btn-sm btn-outline-danger" title="Переглянути">
+                                <a href="{% url 'material_detail' item.material.pk %}" class="btn btn-sm btn-outline-danger" title="Переглянути">
                                     <i class="bi bi-arrow-right"></i>
                                 </a>
                             </div>
@@ -283,9 +284,9 @@
                         {% endfor %}
                     </ul>
                 </div>
-                {% if low_stock_materials %}
+                {% if low_stock_items %}
                 <div class="card-footer border-0 text-center py-3">
-                    <a href="{% url 'material_list' %}?low=1" class="btn btn-sm btn-outline-danger fw-bold">
+                    <a href="{% url 'stock_balance_report' %}?low=1" class="btn btn-sm btn-outline-danger fw-bold">
                         <i class="bi bi-box-seam me-1"></i>Показати всі критичні
                     </a>
                 </div>

@@ -14,7 +14,6 @@
             <div class="d-flex justify-content-md-end mt-3 mt-md-0">
                 <!-- Search Form -->
                 <form method="get" class="d-flex w-100" style="max-width: 400px;">
-                    {% if low_only %}<input type="hidden" name="low" value="1">{% endif %}
                     <input type="text" name="q" class="form-control me-2" placeholder="🔍 Пошук за назвою, артикулом..." value="{{ request.GET.q|default:'' }}">
                     <button type="submit" class="btn btn-primary">Пошук</button>
                     {% if request.GET.q %}
@@ -33,13 +32,6 @@
             </div>
         </div>
     </div>
-
-    {% if low_only %}
-    <div class="alert alert-warning">
-        Матеріали, яких на всіх складах разом лишилося не більше заданого мінімуму.
-        <a href="{% url 'material_list' %}" class="alert-link">Показати весь довідник</a>
-    </div>
-    {% endif %}
 
     <!-- Materials Grid -->
     <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-4">
@@ -78,7 +70,6 @@
                                     {{ stock|floatformat:2 }}
                                 </span> 
                                 <small class="text-muted">{{ material.unit }}</small>
-                                {% if low_only %}<small class="text-muted d-block">Мінімум {{ material.min_limit|qty }}</small>{% endif %}
                             {% endwith %}
                         </div>
                         <div class="text-end">
@@ -110,7 +101,7 @@
                 <ul class="pagination justify-content-center">
                     {% if materials.has_previous %}
                     <li class="page-item">
-                        <a class="page-link" href="?page={{ materials.previous_page_number }}{% if low_only %}&low=1{% endif %}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}">&laquo;</a>
+                        <a class="page-link" href="{% querystring page=materials.previous_page_number %}">&laquo;</a>
                     </li>
                     {% else %}
                     <li class="page-item disabled">
@@ -122,13 +113,13 @@
                         {% if materials.number == i %}
                         <li class="page-item active"><span class="page-link">{{ i }}</span></li>
                         {% elif i > materials.number|add:'-3' and i < materials.number|add:'3' %}
-                        <li class="page-item"><a class="page-link" href="?page={{ i }}{% if low_only %}&low=1{% endif %}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}">{{ i }}</a></li>
+                        <li class="page-item"><a class="page-link" href="{% querystring page=i %}">{{ i }}</a></li>
                         {% endif %}
                     {% endfor %}
 
                     {% if materials.has_next %}
                     <li class="page-item">
-                        <a class="page-link" href="?page={{ materials.next_page_number }}{% if low_only %}&low=1{% endif %}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}">&raquo;</a>
+                        <a class="page-link" href="{% querystring page=materials.next_page_number %}">&raquo;</a>
                     </li>
                     {% else %}
                     <li class="page-item disabled">

@@ -12,11 +12,11 @@
         <div class="card-body row g-2 align-items-end">
             <div class="col-md-3">
                 <label class="small fw-bold text-muted">Період з</label>
-                <input type="date" name="date_from" class="form-control" value="{{ date_from|default:'' }}">
+                <input type="date" name="date_from" class="form-control" value="{{ date_from|date:'Y-m-d' }}">
             </div>
             <div class="col-md-3">
                 <label class="small fw-bold text-muted">по</label>
-                <input type="date" name="date_to" class="form-control" value="{{ date_to|default:'' }}">
+                <input type="date" name="date_to" class="form-control" value="{{ date_to|date:'Y-m-d' }}">
             </div>
             <div class="col-md-3">
                 <button type="submit" class="btn btn-primary w-100"><i class="bi bi-arrow-repeat me-1"></i> Оновити</button>

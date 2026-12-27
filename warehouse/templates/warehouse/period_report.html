@@ -97,7 +97,7 @@
                 <tfoot class="fw-bold">
                     <tr>
                         <td colspan="7" class="text-end border-end">Всього вартість залишків:</td>
-                        <td class="text-end pe-3 text-success">{{ total_value }} ₴</td>
+                        <td class="text-end pe-3 text-success">{{ total_value|floatformat:"2g" }} ₴</td>
                     </tr>
                 </tfoot>
             </table>

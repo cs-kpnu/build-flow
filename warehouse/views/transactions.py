@@ -22,6 +22,8 @@ from .utils import (
     get_stock_json,
     enforce_warehouse_access_or_404,
     get_allowed_warehouses,
+    parse_date_param,
+    requested_id,
 )
 from ..roles import can_view_reports
 from ..services import inventory
@@ -102,10 +104,10 @@ def warehouse_detail(request, pk):
     available_materials = Material.objects.filter(id__in=material_ids).order_by("name")
 
     # Фільтрація
-    date_from = request.GET.get("date_from")
-    date_to = request.GET.get("date_to")
+    date_from = parse_date_param(request.GET.get("date_from"))
+    date_to = parse_date_param(request.GET.get("date_to"))
     t_type = request.GET.get("type")
-    material_id = request.GET.get("material")
+    material_id = requested_id(request, "material")
 
     if date_from:
         transactions = transactions.filter(date__gte=date_from)
@@ -138,7 +140,7 @@ def warehouse_detail(request, pk):
             "f_date_from": date_from,
             "f_date_to": date_to,
             "f_type": t_type,
-            "f_material": int(material_id) if material_id else "",
+            "f_material": material_id or "",
             "page_title": f"{wh.name} - Деталі",
         },
     )

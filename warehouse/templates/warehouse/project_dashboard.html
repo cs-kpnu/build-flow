@@ -40,7 +40,11 @@
                     <div class="text-danger small text-uppercase fw-bold">Критичні залишки</div>
                     {% if critical_items %}
                         <div class="fs-4 fw-bold text-body">{{ critical_items|length }} позицій</div>
+                        {% if user.is_staff or role_finance %}
+                        <a href="{% url 'stock_balance_report' %}?low=1" class="small">Показати, де й чого бракує</a>
+                        {% else %}
                         <small class="text-muted">Потребують уваги постачання</small>
+                        {% endif %}
                     {% else %}
                         <div class="fs-4 fw-bold text-success">0</div>
                         <small class="text-success">Все в нормі</small>
@@ -92,11 +96,13 @@
                             <tbody>
                                 {% for stage in concrete_stages %}
                                 <tr>
-                                    <td>{{ stage.name }}</td>
+                                    <td>{{ stage.name }}<div class="small text-muted">{{ stage.material }}</div></td>
                                     <td class="text-center text-muted">{{ stage.plan }}</td>
                                     <td class="text-center fw-bold">{{ stage.fact }}</td>
                                     <td class="text-end">
-                                        {% if stage.percent >= 100 %}
+                                        {% if stage.over %}
+                                            <span class="text-danger fw-bold">{{ stage.percent }}%</span>
+                                        {% elif stage.percent == 100 %}
                                             <span class="text-success fw-bold"><i class="bi bi-check-lg"></i> 100%</span>
                                         {% else %}
                                             <div class="progress" style="height: 6px; width: 60px; display: inline-flex;">
@@ -107,7 +113,7 @@
                                     </td>
                                 </tr>
                                 {% empty %}
-                                <tr><td colspan="4" class="text-center py-3 text-muted">Дані відсутні. Імпортуйте кошторис.</td></tr>
+                                <tr><td colspan="4" class="text-center py-3 text-muted">Планів на бетон ще немає.</td></tr>
                                 {% endfor %}
                             </tbody>
                         </table>

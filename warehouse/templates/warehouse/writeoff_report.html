@@ -15,7 +15,7 @@
             <p class="text-muted small mb-0">Витрати на роботи та непередбачені втрати</p>
         </div>
         <div class="d-flex gap-2 no-print">
-            <a href="?export=excel{% if f_date_from %}&date_from={{ f_date_from }}{% endif %}{% if f_date_to %}&date_to={{ f_date_to }}{% endif %}" class="btn btn-success" title="Експорт в Excel">
+            <a href="?export=excel{% if f_date_from %}&date_from={{ f_date_from|date:'Y-m-d' }}{% endif %}{% if f_date_to %}&date_to={{ f_date_to|date:'Y-m-d' }}{% endif %}{% if f_reason %}&reason={{ f_reason|urlencode }}{% endif %}{% if f_warehouse %}&warehouse={{ f_warehouse }}{% endif %}" class="btn btn-success" title="Експорт в Excel">
                 <i class="bi bi-file-earmark-excel me-1"></i>Excel
             </a>
             <button onclick="window.print()" class="btn btn-outline-dark">
@@ -32,7 +32,7 @@
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <div class="text-muted small text-uppercase fw-bold">Витрачено на роботи</div>
-                            <div class="fs-3 fw-bold text-body">{{ stats.work_sum|floatformat:0 }} ₴</div>
+                            <div class="fs-3 fw-bold text-body">{{ stats.work_sum|default:0|floatformat:"0g" }} ₴</div>
                             <small class="text-muted"><i class="bi bi-hammer me-1"></i>Будівельні роботи</small>
                         </div>
                         <div class="bg-warning bg-opacity-10 text-warning rounded-3 p-3">
@@ -48,7 +48,7 @@
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <div class="text-muted small text-uppercase fw-bold">Втрати / Бій</div>
-                            <div class="fs-3 fw-bold text-danger">{{ stats.loss_sum|floatformat:0 }} ₴</div>
+                            <div class="fs-3 fw-bold text-danger">{{ stats.loss_sum|default:0|floatformat:"0g" }} ₴</div>
                             <small class="text-muted"><i class="bi bi-exclamation-triangle me-1"></i>Непередбачені витрати</small>
                         </div>
                         <div class="bg-danger bg-opacity-10 text-danger rounded-3 p-3">
@@ -61,10 +61,21 @@
         <div class="col-md-4">
             <div class="card border-0 shadow-sm h-100 border-start border-4 border-secondary">
                 <div class="card-body">
-                    <div class="text-muted small text-uppercase fw-bold mb-2">Фільтр по періоду</div>
-                    <form method="get" class="d-flex gap-2">
-                        <input type="date" name="date_from" class="form-control form-control-sm" value="{{ date_from|default:'' }}" placeholder="З">
-                        <input type="date" name="date_to" class="form-control form-control-sm" value="{{ date_to|default:'' }}" placeholder="По">
+                    <div class="text-muted small text-uppercase fw-bold mb-2">Фільтр</div>
+                    <form method="get" class="d-flex flex-wrap gap-2">
+                        <select name="reason" class="form-select form-select-sm w-auto flex-grow-1" aria-label="Тип">
+                            <option value="">Роботи й втрати</option>
+                            <option value="OUT" {% if f_reason == 'OUT' %}selected{% endif %}>Лише роботи</option>
+                            <option value="LOSS" {% if f_reason == 'LOSS' %}selected{% endif %}>Лише втрати</option>
+                        </select>
+                        <select name="warehouse" class="form-select form-select-sm w-auto flex-grow-1" aria-label="Об'єкт">
+                            <option value="">Усі об'єкти</option>
+                            {% for wh in warehouses %}
+                            <option value="{{ wh.id }}" {% if f_warehouse == wh.id %}selected{% endif %}>{{ wh.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="date" name="date_from" class="form-control form-control-sm" value="{{ f_date_from|date:'Y-m-d' }}" placeholder="З">
+                        <input type="date" name="date_to" class="form-control form-control-sm" value="{{ f_date_to|date:'Y-m-d' }}" placeholder="По">
                         <button type="submit" class="btn btn-sm btn-dark px-3">
                             <i class="bi bi-search"></i>
                         </button>

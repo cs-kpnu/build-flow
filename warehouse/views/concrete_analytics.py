@@ -6,6 +6,9 @@ from ..models import StageLimit
 from ..services.excel_utils import create_excel_response
 from .utils import restrict_report_qs, get_stage_fact_map
 
+# Саме бетон, який заливають. Газобетон і пінобетон — це блоки, а бетонозмішувач — техніка
+CONCRETE_NAME = r"(^|[^а-яіїєґА-ЯІЇЄҐ'])[бБ]етон([^оО]|$)"
+
 
 @login_required
 def concrete_analytics(request):
@@ -16,7 +19,7 @@ def concrete_analytics(request):
     """
     # 1. Шукаємо ліміти по бетону (або за назвою, або за категорією)
     limits = (
-        StageLimit.objects.filter(material__name__icontains="бетон")
+        StageLimit.objects.filter(material__name__iregex=CONCRETE_NAME)
         .select_related("stage", "material", "stage__warehouse", "material__category")
         .order_by("stage__name")
     )

@@ -12,6 +12,7 @@ from .views import (
 )
 from .views.project_dashboard import project_dashboard
 from .views.concrete_analytics import concrete_analytics
+from .views.plan_fact import plan_fact_report
 from .views.rebar_analytics import rebar_analytics
 from .views.mechanisms_analytics import mechanisms_analytics
 from .views.utils import ajax_warehouse_stock, ajax_materials
@@ -170,6 +171,7 @@ urlpatterns = [
     ),
     path("reports/audit/", reports.global_audit_log, name="global_audit_log"),
     # SAP Analytics
+    path("reports/plan-fact/", plan_fact_report, name="plan_fact_report"),
     path("reports/rebar/", rebar_analytics, name="rebar_analytics"),
     path("reports/concrete/", concrete_analytics, name="concrete_analytics"),
     path("reports/mechanisms/", mechanisms_analytics, name="mechanisms_analytics"),
