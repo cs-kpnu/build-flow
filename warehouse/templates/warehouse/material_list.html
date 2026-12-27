@@ -11,7 +11,7 @@
             <h2 class="h4 mb-0">{{ page_title }}</h2>
         </div>
         <div class="col-md-6">
-            <div class="d-flex justify-content-md-end mt-3 mt-md-0">
+            <div class="d-flex flex-wrap gap-2 justify-content-md-end mt-3 mt-md-0">
                 <!-- Search Form -->
                 <form method="get" class="d-flex w-100" style="max-width: 400px;">
                     <input type="text" name="q" class="form-control me-2" placeholder="🔍 Пошук за назвою, артикулом..." value="{{ request.GET.q|default:'' }}">
@@ -22,10 +22,10 @@
                 </form>
                 
                 {% if user.is_staff %}
-                <a href="{% url 'material_create' %}" class="btn btn-success ms-3 text-nowrap">
+                <a href="{% url 'material_create' %}" class="btn btn-success text-nowrap">
                     <i class="bi bi-plus-lg"></i> Додати
                 </a>
-                <a href="{% url 'import_materials' %}" class="btn btn-outline-success ms-2 text-nowrap">
+                <a href="{% url 'import_materials' %}" class="btn btn-outline-success text-nowrap">
                     <i class="bi bi-file-earmark-excel me-1"></i>Імпорт Excel
                 </a>
                 {% endif %}
@@ -46,7 +46,7 @@
                     </div>
                     
                     <!-- Title -->
-                    <h6 class="card-title fw-bold mb-1 text-truncate" title="{{ material.name }}">
+                    <h6 class="card-title fw-bold mb-1">
                         <a href="{% url 'material_detail' pk=material.pk %}" class="text-decoration-none text-body stretched-link">
                             {{ material.name }}
                         </a>
@@ -54,7 +54,7 @@
                     
                     <!-- Characteristics -->
                     {% if material.characteristics %}
-                        <div class="small text-info mb-2 fw-bold text-truncate">{{ material.characteristics }}</div>
+                        <div class="small text-info mb-2 fw-bold">{{ material.characteristics }}</div>
                     {% else %}
                         <div class="small text-muted mb-2 opacity-0">.</div> <!-- Spacer -->
                     {% endif %}
@@ -94,43 +94,7 @@
     </div>
     
     <!-- Pagination -->
-    {% if materials.has_other_pages %}
-    <div class="row mt-5">
-        <div class="col-12">
-            <nav aria-label="Page navigation">
-                <ul class="pagination justify-content-center">
-                    {% if materials.has_previous %}
-                    <li class="page-item">
-                        <a class="page-link" href="{% querystring page=materials.previous_page_number %}">&laquo;</a>
-                    </li>
-                    {% else %}
-                    <li class="page-item disabled">
-                        <span class="page-link">&laquo;</span>
-                    </li>
-                    {% endif %}
-
-                    {% for i in materials.paginator.page_range %}
-                        {% if materials.number == i %}
-                        <li class="page-item active"><span class="page-link">{{ i }}</span></li>
-                        {% elif i > materials.number|add:'-3' and i < materials.number|add:'3' %}
-                        <li class="page-item"><a class="page-link" href="{% querystring page=i %}">{{ i }}</a></li>
-                        {% endif %}
-                    {% endfor %}
-
-                    {% if materials.has_next %}
-                    <li class="page-item">
-                        <a class="page-link" href="{% querystring page=materials.next_page_number %}">&raquo;</a>
-                    </li>
-                    {% else %}
-                    <li class="page-item disabled">
-                        <span class="page-link">&raquo;</span>
-                    </li>
-                    {% endif %}
-                </ul>
-            </nav>
-        </div>
-    </div>
-    {% endif %}
+    {% include 'warehouse/_pagination.html' with page_obj=materials %}
 </div>
 
 <style>

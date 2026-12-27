@@ -124,11 +124,11 @@
                                 </td>
                                 <td>
                                     {% if tr.transfer_group_id %}
-                                        <span class="badge bg-info text-body type-badge">Переміщення</span>
+                                        <span class="badge bg-info text-dark type-badge">Переміщення</span>
                                     {% elif tr.transaction_type == 'IN' %}
                                         <span class="badge bg-success type-badge">Прихід</span>
                                     {% elif tr.transaction_type == 'OUT' %}
-                                        <span class="badge bg-warning text-body type-badge">Витрата</span>
+                                        <span class="badge bg-warning text-dark type-badge">Витрата</span>
                                     {% elif tr.transaction_type == 'LOSS' %}
                                         <span class="badge bg-danger type-badge">Втрата</span>
                                     {% endif %}
@@ -180,7 +180,7 @@
                 <div class="col-md-6 mb-3">
                     <label class="form-label small fw-bold text-muted">Мінімальний ліміт</label>
                     <p class="mb-0">
-                        <span class="badge bg-warning text-body">{{ material.min_limit }} {{ material.unit }}</span>
+                        <span class="badge bg-warning text-dark">{{ material.min_limit }} {{ material.unit }}</span>
                         {% if total_quantity <= material.min_limit %}
                             <span class="badge bg-danger ms-2">Критично низький рівень!</span>
                         {% endif %}

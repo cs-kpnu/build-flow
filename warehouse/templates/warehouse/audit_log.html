@@ -70,7 +70,7 @@
                             {% elif log.action_type == 'WRITEOFF' %}
                                 <span class="badge bg-dark text-white">Списання</span>
                             {% elif log.action_type == 'CHANGE_PRICE' %}
-                                <span class="badge bg-info text-body">Ціна</span>
+                                <span class="badge bg-info text-dark">Ціна</span>
                             {% else %}
                                 <span class="badge bg-secondary">{{ log.get_action_type_display }}</span>
                             {% endif %}
@@ -117,32 +117,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="card-footer bg-body-secondary text-muted small d-flex justify-content-between align-items-center">
-            <span>Показано {{ logs.start_index }}–{{ logs.end_index }} з {{ logs.paginator.count }} записів</span>
-            {% if logs.has_other_pages %}
-            <nav>
-                <ul class="pagination pagination-sm mb-0">
-                    {% if logs.has_previous %}
-                    <li class="page-item"><a class="page-link" href="{% querystring page=logs.previous_page_number %}">&laquo;</a></li>
-                    {% else %}
-                    <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
-                    {% endif %}
-                    {% for i in logs.paginator.page_range %}
-                        {% if logs.number == i %}
-                        <li class="page-item active"><span class="page-link">{{ i }}</span></li>
-                        {% elif i > logs.number|add:'-3' and i < logs.number|add:'3' %}
-                        <li class="page-item"><a class="page-link" href="{% querystring page=i %}">{{ i }}</a></li>
-                        {% endif %}
-                    {% endfor %}
-                    {% if logs.has_next %}
-                    <li class="page-item"><a class="page-link" href="{% querystring page=logs.next_page_number %}">&raquo;</a></li>
-                    {% else %}
-                    <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
-                    {% endif %}
-                </ul>
-            </nav>
-            {% endif %}
-        </div>
+        {% include 'warehouse/_pagination.html' with page_obj=logs %}
     </div>
 </div>
 {% endblock %}

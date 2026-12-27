@@ -116,7 +116,7 @@
                     <tr class="supplier-row">
                         <td class="ps-3">
                             {% if forloop.counter == 1 %}
-                                <span class="badge bg-warning text-body"><i class="bi bi-trophy-fill"></i></span>
+                                <span class="badge bg-warning text-dark"><i class="bi bi-trophy-fill"></i></span>
                             {% elif forloop.counter == 2 %}
                                 <span class="badge bg-secondary">2</span>
                             {% elif forloop.counter == 3 %}
@@ -142,7 +142,7 @@
                         </td>
                         <td class="pe-3">
                             <div class="d-flex align-items-center gap-2">
-                                <span class="fw-bold {% if row.reliability >= 80 %}text-success{% elif row.reliability >= 50 %}text-warning{% else %}text-danger{% endif %}" style="min-width: 45px;">
+                                <span class="fw-bold {% if row.reliability >= 80 %}text-success{% elif row.reliability >= 50 %}text-warning-emphasis{% else %}text-danger{% endif %}" style="min-width: 45px;">
                                     {{ row.reliability }}%
                                 </span>
                                 <div class="reliability-bar flex-grow-1">

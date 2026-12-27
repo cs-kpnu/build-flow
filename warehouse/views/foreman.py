@@ -1,13 +1,13 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.urls import reverse
 from decimal import Decimal, ROUND_HALF_UP
 
 from ..models import Order, OrderComment, Transaction, Warehouse
 
 from ..services import inventory
+from ..services.paging import paginate
 from .utils import (
     check_access,
     get_user_warehouses,
@@ -123,16 +123,27 @@ def foreman_storage_view(request):
             )
 
         # Сортування по назві
-        stock_items.sort(key=lambda x: (x["name"] or "").lower())
+        stock_items.sort(key=lambda x: ((x["name"] or "").lower(), x["id"]))
 
         total_items = len(stock_items)
         total_value = sum((i["total_sum"] for i in stock_items), Decimal("0.00"))
+
+    # Пошук по всьому складу, а не лише по відкритій сторінці
+    query = " ".join(request.GET.get("q", "").split())
+    if query:
+        words = query.lower().split()
+        stock_items = [
+            item
+            for item in stock_items
+            if all(word in (item["name"] or "").lower() for word in words)
+        ]
 
     return render(
         request,
         "warehouse/foreman_storage.html",
         {
-            "stock": stock_items,
+            "stock": paginate(request, stock_items),
+            "query": query,
             "warehouse": my_warehouse,
             "total_items": total_items,
             "total_value": total_value,
@@ -200,8 +211,7 @@ def writeoff_history_view(request):
         .select_related("material", "warehouse", "created_by")
         .order_by("-created_at")
     )
-    paginator = Paginator(writeoffs_qs, 50)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    page_obj = paginate(request, writeoffs_qs)
 
     return render(request, "warehouse/writeoff_history.html", {"writeoffs": page_obj})
 
@@ -218,7 +228,6 @@ def delivery_history_view(request):
         .select_related("material", "warehouse", "created_by", "order")
         .order_by("-created_at")
     )
-    paginator = Paginator(deliveries_qs, 50)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    page_obj = paginate(request, deliveries_qs)
 
     return render(request, "warehouse/delivery_history.html", {"deliveries": page_obj})

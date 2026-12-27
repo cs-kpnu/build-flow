@@ -27,7 +27,7 @@
                     <a href="{% url 'procurement_journal' %}" class="btn btn-outline-secondary" title="Скинути"><i class="bi bi-x-lg"></i></a>
                 </div>
                 <div class="col-md-3 text-end">
-                    <button type="button" onclick="window.print()" class="btn btn-outline-dark"><i class="bi bi-printer"></i> Друк</button>
+                    {% include 'warehouse/_print_button.html' with paged=orders.has_other_pages %}
                 </div>
             </form>
         </div>
@@ -91,28 +91,6 @@
     </div>
 
     <!-- ПАГІНАЦІЯ -->
-    {% if orders.has_other_pages %}
-    <nav class="mt-3">
-        <ul class="pagination justify-content-center">
-            {% if orders.has_previous %}
-            <li class="page-item"><a class="page-link" href="{% querystring page=orders.previous_page_number %}">&laquo;</a></li>
-            {% else %}
-            <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
-            {% endif %}
-            {% for i in orders.paginator.page_range %}
-                {% if orders.number == i %}
-                <li class="page-item active"><span class="page-link">{{ i }}</span></li>
-                {% elif i > orders.number|add:'-3' and i < orders.number|add:'3' %}
-                <li class="page-item"><a class="page-link" href="{% querystring page=i %}">{{ i }}</a></li>
-                {% endif %}
-            {% endfor %}
-            {% if orders.has_next %}
-            <li class="page-item"><a class="page-link" href="{% querystring page=orders.next_page_number %}">&raquo;</a></li>
-            {% else %}
-            <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
-            {% endif %}
-        </ul>
-    </nav>
-    {% endif %}
+    {% include 'warehouse/_pagination.html' with page_obj=orders %}
 </div>
 {% endblock %}

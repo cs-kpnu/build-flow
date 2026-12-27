@@ -60,7 +60,7 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        color: #0dcaf0;
+        color: var(--bs-info-text-emphasis);
         margin-bottom: 1rem;
         display: flex;
         align-items: center;
@@ -205,7 +205,7 @@
 
                 {# === SUBMIT === #}
                 <div class="d-grid gap-2 pt-3 border-top">
-                    <button type="submit" class="btn btn-info btn-lg text-white fw-bold shadow-sm">
+                    <button type="submit" class="btn btn-info btn-lg text-dark fw-bold shadow-sm">
                         <i class="bi bi-check-circle-fill me-2"></i>Підтвердити переміщення
                     </button>
                     <a href="{% if user.is_staff or role_finance %}{% url 'transfer_journal' %}{% else %}{% url 'foreman_storage' %}{% endif %}" class="btn btn-light text-muted">

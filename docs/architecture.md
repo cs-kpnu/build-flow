@@ -22,7 +22,7 @@ flowchart LR
 - **warehouse/**: увесь предметний код.
   - `models.py`: моделі (див. розділ 2).
   - `views/`: обробники запитів, згруповані за розділами: `orders.py` (заявки, прийом, кошик), `manager.py` (погодження), `transactions.py` (склад, списання, переміщення), `reports.py` та `*_analytics.py` (звіти), `media.py` (захищені файли), `utils.py` (доступ, залишки, AJAX).
-  - `services/`: бізнес-логіка без HTTP: `inventory.py` (усі рухи товару), `purchasing.py` (ціни, постачальники, розділення заявки), `pricing.py` (середня ціна), `stocktake.py` (інвентаризація та залишки з Excel), `notifications.py` (email і Telegram), `excel_utils.py` (експорт), `cache_utils.py`.
+  - `services/`: бізнес-логіка без HTTP: `inventory.py` (усі рухи товару), `purchasing.py` (ціни, постачальники, розділення заявки), `pricing.py` (середня ціна), `stocktake.py` (інвентаризація та залишки з Excel), `notifications.py` (email і Telegram), `excel_utils.py` (експорт), `cache_utils.py`, `paging.py` (сторінки довгих списків і друк усього списку).
   - `management/commands/`: `backup` (копії бази й фото), `cleanup_transactions` (очищення кошика), `init_rbac`, `recalculate_prices` (середні ціни після оновлення), `seed_data`.
   - `signals.py`: сповіщення про зміну статусу заявки, скидання кешу, журнал входів.
   - `middleware.py`: заголовок Content-Security-Policy.

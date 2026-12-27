@@ -24,6 +24,7 @@ from ..forms import (
 from ..services import inventory, notifications, purchasing
 from ..services.inventory import InsufficientStockError
 from ..services.excel_utils import create_excel_response
+from ..services.paging import paginate
 from .utils import (
     log_audit,
     notify_safely,
@@ -51,7 +52,7 @@ def order_list(request):
     orders = (
         Order.objects.select_related("warehouse", "created_by", "source_warehouse")
         .prefetch_related("items__material")
-        .order_by("-created_at")
+        .order_by("-created_at", "-id")
     )
     # Не-staff бачить лише заявки своїх складів (як в інших списках)
     orders = restrict_warehouses_qs(orders, request.user)
@@ -124,7 +125,7 @@ def order_list(request):
         request,
         "warehouse/order_list.html",
         {
-            "orders": orders,
+            "orders": paginate(request, orders),
             "f_status": status,
             "f_no_price": no_price,
             "f_date_from": date_from,
@@ -640,19 +641,21 @@ def trash_view(request):
     deleted_orders = (
         Order.all_objects.filter(is_deleted=True)
         .select_related("created_by", "warehouse")
-        .order_by("-deleted_at")
+        .order_by("-deleted_at", "-id")
     )
     deleted_transactions = (
         Transaction.all_objects.filter(is_deleted=True)
         .select_related("material", "warehouse", "created_by")
-        .order_by("-deleted_at")
+        .order_by("-deleted_at", "-id")
     )
     return render(
         request,
         "warehouse/trash.html",
         {
-            "deleted_orders": deleted_orders,
-            "deleted_transactions": deleted_transactions,
+            "deleted_orders": paginate(request, deleted_orders),
+            "deleted_transactions": paginate(
+                request, deleted_transactions, param="tx_page", anchor="operations"
+            ),
             "page_title": "Кошик",
         },
     )

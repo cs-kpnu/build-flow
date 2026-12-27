@@ -53,7 +53,7 @@
         transition: background-color 0.15s;
     }
     .critical-item:hover {
-        background-color: #fff5f5;
+        background-color: rgba(220, 53, 69, 0.08);
     }
 </style>
 {% endblock %}
@@ -212,9 +212,9 @@
                                     {% elif order.status == 'approved' %}
                                         <span class="badge bg-success rounded-pill">Погоджено</span>
                                     {% elif order.status == 'purchasing' %}
-                                        <span class="badge bg-warning text-body rounded-pill">Закупівля</span>
+                                        <span class="badge bg-warning text-dark rounded-pill">Закупівля</span>
                                     {% elif order.status == 'transit' %}
-                                        <span class="badge bg-info text-body rounded-pill">В дорозі</span>
+                                        <span class="badge bg-info text-dark rounded-pill">В дорозі</span>
                                     {% elif order.status == 'completed' %}
                                         <span class="badge bg-secondary rounded-pill">Виконано</span>
                                     {% else %}

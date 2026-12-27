@@ -1,4 +1,5 @@
 {% extends 'warehouse/base.html' %}
+{% load warehouse_math %}
 
 {% block title %}{{ warehouse.name }} - Деталі{% endblock %}
 
@@ -48,6 +49,7 @@
     }
 
     @media print {
+        .stock-table-container, .history-table-container { max-height: none; overflow: visible; }
         #sidebar, header, .no-print { display: none !important; }
         #content-wrapper { margin: 0 !important; padding: 0 !important; }
         body { background: white !important; }
@@ -61,7 +63,7 @@
 <div class="container-fluid">
 
     {# === HEADER === #}
-    <div class="d-flex justify-content-between align-items-start mb-4 no-print">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4 no-print">
         <div>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb small mb-2">
@@ -74,10 +76,8 @@
                 <p class="text-muted small mb-0"><i class="bi bi-geo-alt me-1"></i>{{ warehouse.address }}</p>
             {% endif %}
         </div>
-        <div class="d-flex gap-2">
-            <button onclick="window.print()" class="btn btn-outline-dark">
-                <i class="bi bi-printer me-1"></i>Друк
-            </button>
+        <div class="d-flex flex-wrap gap-2">
+            {% include 'warehouse/_print_button.html' with paged=paged %}
             {% if user.is_staff %}
             <a href="{% url 'object_detail' warehouse.id %}" class="btn btn-outline-secondary">
                 <i class="bi bi-gear me-1"></i>Етапи
@@ -96,35 +96,35 @@
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
             <div class="card stat-card shadow-sm h-100">
-                <div class="card-body text-center py-3">
+                <div class="card-body text-center px-1 py-3">
                     <div class="text-muted small text-uppercase fw-bold mb-1">Позицій</div>
-                    <div class="fs-3 fw-bold text-primary">{{ stock_list|length }}</div>
+                    <div class="fs-5 fw-bold text-primary">{{ stock_list.paginator.count }}</div>
                 </div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="card stat-card shadow-sm h-100">
-                <div class="card-body text-center py-3">
+                <div class="card-body text-center px-1 py-3">
                     <div class="text-muted small text-uppercase fw-bold mb-1">Вартість</div>
-                    <div class="fs-3 fw-bold text-success">{{ total_value|floatformat:0 }} ₴</div>
+                    <div class="fs-5 fw-bold text-success text-nowrap">{{ total_value|floatformat:"0g" }} ₴</div>
                 </div>
             </div>
         </div>
         {% if warehouse.budget_limit > 0 %}
         <div class="col-6 col-md-3">
             <div class="card stat-card shadow-sm h-100">
-                <div class="card-body text-center py-3">
+                <div class="card-body text-center px-1 py-3">
                     <div class="text-muted small text-uppercase fw-bold mb-1">Ліміт</div>
-                    <div class="fs-3 fw-bold text-body">{{ warehouse.budget_limit|floatformat:0 }} ₴</div>
+                    <div class="fs-5 fw-bold text-body text-nowrap">{{ warehouse.budget_limit|floatformat:"0g" }} ₴</div>
                 </div>
             </div>
         </div>
         {% endif %}
         <div class="col-6 col-md-3">
             <div class="card stat-card shadow-sm h-100">
-                <div class="card-body text-center py-3">
+                <div class="card-body text-center px-1 py-3">
                     <div class="text-muted small text-uppercase fw-bold mb-1">Транзакцій</div>
-                    <div class="fs-3 fw-bold text-secondary">{{ transactions|length }}</div>
+                    <div class="fs-5 fw-bold text-secondary">{{ transactions.paginator.count }}</div>
                 </div>
             </div>
         </div>
@@ -133,13 +133,13 @@
     <div class="row g-4">
 
         {# === STOCK BALANCE === #}
-        <div class="col-lg-5">
+        <div class="col-lg-5" id="stock">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header border-0 py-3 d-flex justify-content-between align-items-center">
                     <h5 class="mb-0 fw-bold">
                         <i class="bi bi-box-seam me-2 text-primary"></i>Поточні залишки
                     </h5>
-                    <span class="badge bg-primary rounded-pill">{{ stock_list|length }}</span>
+                    <span class="badge bg-primary rounded-pill">{{ stock_list.paginator.count }}</span>
                 </div>
                 <div class="card-body p-0 stock-table-container">
                     <table class="table table-hover mb-0 align-middle stock-table">
@@ -161,12 +161,12 @@
                                     {% endif %}
                                 </td>
                                 <td class="text-center">
-                                    <span class="fs-5 fw-bold {% if item.status == 'critical' %}text-danger{% else %}text-body{% endif %}">
-                                        {{ item.quantity|floatformat:2 }}
+                                    <span class="fw-bold {% if item.status == 'critical' %}text-danger{% else %}text-body{% endif %}">
+                                        {{ item.quantity|qty }}
                                     </span>
                                 </td>
-                                <td class="text-end pe-3 text-muted">
-                                    {{ item.total_sum|floatformat:2 }} ₴
+                                <td class="text-end pe-3 text-muted text-nowrap">
+                                    {{ item.total_sum|floatformat:"0g" }} ₴
                                 </td>
                             </tr>
                             {% empty %}
@@ -184,17 +184,18 @@
                         <tfoot class="bg-body-secondary">
                             <tr>
                                 <td colspan="2" class="text-end fw-bold ps-3">Всього:</td>
-                                <td class="text-end fw-bold pe-3 text-success fs-5">{{ total_value|floatformat:2 }} ₴</td>
+                                <td class="text-end fw-bold pe-3 text-success text-nowrap">{{ total_value|floatformat:"0g" }} ₴</td>
                             </tr>
                         </tfoot>
                         {% endif %}
                     </table>
                 </div>
+                {% include 'warehouse/_pagination.html' with page_obj=stock_list %}
             </div>
         </div>
 
         {# === TRANSACTION HISTORY === #}
-        <div class="col-lg-7">
+        <div class="col-lg-7" id="history">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header border-0 py-3">
                     <h5 class="mb-0 fw-bold">
@@ -245,7 +246,6 @@
                         </thead>
                         <tbody>
                             {% for tr in transactions %}
-                            {% if not tr.transfer_group_id or tr.transaction_type == 'OUT' %}
                             <tr class="transaction-row {% if tr.transfer_group_id %}transfer{% endif %}">
                                 <td class="ps-3 text-nowrap">
                                     <div class="text-body">{{ tr.date|date:"d.m.y" }}</div>
@@ -253,16 +253,16 @@
                                 </td>
                                 <td>
                                     {% if tr.transfer_group_id %}
-                                        <span class="badge bg-info text-body">Переміщення</span>
+                                        <span class="badge bg-info text-dark">Переміщення</span>
                                     {% elif tr.transaction_type == 'IN' %}
                                         <span class="badge bg-success">Прихід</span>
                                     {% elif tr.transaction_type == 'OUT' %}
-                                        <span class="badge bg-warning text-body">Витрата</span>
+                                        <span class="badge bg-warning text-dark">Витрата</span>
                                     {% elif tr.transaction_type == 'LOSS' %}
                                         <span class="badge bg-danger">Втрата</span>
                                     {% endif %}
                                 </td>
-                                <td class="fw-bold text-body">{{ tr.material.name|truncatechars:30 }}</td>
+                                <td class="fw-bold text-body">{{ tr.material.name }}</td>
                                 <td>
                                     <span class="{% if tr.transaction_type == 'IN' %}qty-in{% else %}qty-out{% endif %}">
                                         {% if tr.transaction_type == 'IN' %}+{% else %}-{% endif %}{{ tr.quantity|floatformat:2 }}
@@ -281,7 +281,6 @@
                                     </a>
                                 </td>
                             </tr>
-                            {% endif %}
                             {% empty %}
                             <tr>
                                 <td colspan="6" class="text-center py-5">
@@ -295,6 +294,7 @@
                         </tbody>
                     </table>
                 </div>
+                {% include 'warehouse/_pagination.html' with page_obj=transactions %}
             </div>
         </div>
 

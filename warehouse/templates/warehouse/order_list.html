@@ -23,7 +23,7 @@
         transition: all 0.15s;
     }
     .order-row:hover {
-        background-color: #e8f4ff !important;
+        background-color: var(--bs-tertiary-bg) !important;
     }
     .status-badge {
         font-size: 0.75rem;
@@ -129,7 +129,7 @@
                         </td>
                         <td>
                             {% if order.source_warehouse %}
-                                <span class="badge bg-info text-body route-badge">
+                                <span class="badge bg-info text-dark route-badge">
                                     <i class="bi bi-arrow-left-right me-1"></i>Переміщення
                                 </span>
                                 <div class="small text-muted mt-1">
@@ -145,7 +145,7 @@
                         <td>
                             {% for item in order.items.all|slice:":2" %}
                                 <div class="small {% if forloop.first %}fw-bold text-body{% else %}text-muted{% endif %}">
-                                    {{ item.material.name|truncatechars:40 }}
+                                    {{ item.material.name }}
                                 </div>
                             {% endfor %}
                             {% if order.items.count > 2 %}
@@ -161,9 +161,9 @@
                             {% elif order.status == 'approved' %}
                                 <span class="badge bg-success status-badge">Погоджено</span>
                             {% elif order.status == 'purchasing' %}
-                                <span class="badge bg-warning text-body status-badge">Закупівля</span>
+                                <span class="badge bg-warning text-dark status-badge">Закупівля</span>
                             {% elif order.status == 'transit' %}
-                                <span class="badge bg-info text-body status-badge">В дорозі</span>
+                                <span class="badge bg-info text-dark status-badge">В дорозі</span>
                             {% elif order.status == 'completed' %}
                                 <span class="badge bg-secondary status-badge">Виконано</span>
                             {% elif order.status == 'rejected' %}
@@ -208,40 +208,7 @@
             </table>
         </div>
 
-        {# === PAGINATION === #}
-        {% if orders.has_other_pages %}
-        <div class="card-footer border-top py-3">
-            <nav aria-label="Pagination">
-                <ul class="pagination pagination-sm justify-content-center mb-0">
-                    {% if orders.has_previous %}
-                    <li class="page-item">
-                        <a class="page-link" href="{% querystring page=orders.previous_page_number %}">
-                            <i class="bi bi-chevron-left"></i>
-                        </a>
-                    </li>
-                    {% endif %}
-
-                    {% for i in orders.paginator.page_range %}
-                        {% if orders.number == i %}
-                            <li class="page-item active"><span class="page-link">{{ i }}</span></li>
-                        {% elif i > orders.number|add:'-3' and i < orders.number|add:'3' %}
-                            <li class="page-item">
-                                <a class="page-link" href="{% querystring page=i %}">{{ i }}</a>
-                            </li>
-                        {% endif %}
-                    {% endfor %}
-
-                    {% if orders.has_next %}
-                    <li class="page-item">
-                        <a class="page-link" href="{% querystring page=orders.next_page_number %}">
-                            <i class="bi bi-chevron-right"></i>
-                        </a>
-                    </li>
-                    {% endif %}
-                </ul>
-            </nav>
-        </div>
-        {% endif %}
+        {% include 'warehouse/_pagination.html' with page_obj=orders %}
     </div>
 </div>
 {% endblock %}
