@@ -5,23 +5,20 @@ from django.db.models import Sum, F, DecimalField, Count, Q, ExpressionWrapper
 from django.db.models.functions import TruncMonth
 from django.http import Http404
 from datetime import timedelta
-import datetime
 from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 
-from ..models import Transaction, Order, Material, Supplier, AuditLog
+from ..models import (
+    AuditLog,
+    Category,
+    Material,
+    Order,
+    OrderItem,
+    Supplier,
+    Transaction,
+)
 from ..decorators import staff_required, reports_access_required
 from ..services.excel_utils import create_excel_response
-
-
-def _parse_date(value):
-    """Безпечно парсить рядок дати з GET-параметра. Повертає None при помилці."""
-    if not value:
-        return None
-    try:
-        return datetime.date.fromisoformat(str(value).strip())
-    except (ValueError, TypeError):
-        return None
 
 
 def _apply_date_filter(qs, request, field="date"):
@@ -30,8 +27,8 @@ def _apply_date_filter(qs, request, field="date"):
     Повертає (відфільтрований QS, date_from, date_to).
     Параметр field дозволяє фільтрувати по різних полях (напр. 'expected_date').
     """
-    date_from = _parse_date(request.GET.get("date_from"))
-    date_to = _parse_date(request.GET.get("date_to"))
+    date_from = parse_date_param(request.GET.get("date_from"))
+    date_to = parse_date_param(request.GET.get("date_to"))
     if date_from:
         qs = qs.filter(**{f"{field}__gte": date_from})
     if date_to:
@@ -47,6 +44,9 @@ from .utils import (
     report_warehouses,
     restrict_report_qs,
     enforce_report_access_or_404,
+    parse_date_param,
+    requested_id,
+    spent_by_warehouse,
 )
 
 # ==============================================================================
@@ -138,7 +138,7 @@ def writeoff_report(request):
     # Фільтрація
     qs, date_from, date_to = _apply_date_filter(qs, request)
     reason = request.GET.get("reason")  # OUT or LOSS
-    wh_id = request.GET.get("warehouse")
+    wh_id = requested_id(request, "warehouse")
 
     if reason:
         qs = qs.filter(transaction_type=reason)
@@ -229,6 +229,8 @@ def writeoff_report(request):
             "report_data": report_data,
             "stats": stats,
             "warehouses": warehouses,
+            "f_reason": reason,
+            "f_warehouse": wh_id,
             "f_date_from": date_from,
             "f_date_to": date_to,
         },
@@ -382,7 +384,9 @@ def stock_balance_report(request):
     """
     Звіт по поточних залишках з можливістю експорту Excel.
     """
-    selected_wh_id = request.GET.get("warehouse")
+    selected_wh_id = requested_id(request, "warehouse")
+    selected_cat_id = requested_id(request, "category")
+    low_only = request.GET.get("low") == "1"
     warehouses = report_warehouses(request.user)
 
     report_data = []
@@ -408,6 +412,10 @@ def stock_balance_report(request):
             limit = mat.min_limit
             # Матеріал, що закінчився, показуємо, якщо для нього задано мінімум
             if qty <= 0 and not limit:
+                continue
+            if selected_cat_id and mat.category_id != selected_cat_id:
+                continue
+            if low_only and not (limit and qty <= limit):
                 continue
 
             sum_val = (qty * mat.current_avg_price).quantize(
@@ -465,7 +473,10 @@ def stock_balance_report(request):
             "report_data": report_data,
             "total_value": total_value_all,
             "warehouses": warehouses,
-            "selected_wh": int(selected_wh_id) if selected_wh_id else None,
+            "selected_wh": selected_wh_id,
+            "categories": Category.objects.order_by("name"),
+            "selected_cat": selected_cat_id,
+            "low_only": low_only,
         },
     )
 
@@ -538,6 +549,9 @@ def transfer_analytics(request):
     )
 
 
+# Скільки останніх недовезених позицій показувати
+SHORTAGES_SHOWN = 10
+
 # ==============================================================================
 # ІНШІ ЗВІТИ (SAVINGS, PROBLEMS, HISTORY, AUDIT)
 # ==============================================================================
@@ -602,34 +616,104 @@ def savings_report(request):
     )
 
 
+def _over_budget(warehouses):
+    """Об'єкти, де витрати за весь час перевищили бюджет, найгірші перші."""
+    spent = spent_by_warehouse(warehouses)
+    over = [
+        wh
+        for wh in warehouses
+        if wh.budget_limit > 0 and spent.get(wh.id, 0) > wh.budget_limit
+    ]
+
+    expenses = {}
+    for row in (
+        work_writeoffs_qs(Transaction.objects.filter(warehouse__in=over))
+        .values("warehouse_id", "material__name")
+        .annotate(
+            total=Sum(
+                F("quantity") * F("price"),
+                output_field=DecimalField(max_digits=20, decimal_places=2),
+            )
+        )
+        .order_by("-total")
+    ):
+        expenses.setdefault(row["warehouse_id"], []).append(row)
+
+    items = [
+        {
+            "name": wh.name,
+            "limit": wh.budget_limit,
+            "overrun": spent[wh.id] - wh.budget_limit,
+            "percent": int(spent[wh.id] / wh.budget_limit * 100),
+            "top_expenses": expenses.get(wh.id, [])[:3],
+        }
+        for wh in over
+    ]
+    return sorted(items, key=lambda item: item["overrun"], reverse=True)
+
+
 @reports_access_required
 def problem_areas(request):
     """
-    Проблемні зони: Прострочені заявки та Втрати (LOSS).
+    Проблемні зони: прострочені заявки, перевищений бюджет, недовезене і втрати.
     """
-    # Прострочені
-    # Фільтруємо Order по warehouse__in=allowed
-    base_order_qs = restrict_report_qs(
-        Order.objects.all(), request.user, warehouse_field="warehouse"
+    orders = restrict_report_qs(Order.objects.all(), request.user)
+    warehouses = list(report_warehouses(request.user))
+
+    # Нова заявка, на яку не відповіли вчасно, теж прострочена
+    overdue = (
+        orders.exclude(status__in=["completed", "rejected"])
+        .filter(expected_date__lt=timezone.localdate())
+        .select_related("warehouse")
+        .prefetch_related("items__material")
+        .order_by("expected_date", "id")
     )
 
-    overdue = base_order_qs.filter(
-        status__in=["purchasing", "transit"], expected_date__lt=timezone.localdate()
+    # Недовезене: заявку закрили, хоча прийняли менше, ніж замовляли
+    short_items = (
+        OrderItem.objects.filter(
+            order__in=orders.filter(status="completed"),
+            quantity__gt=F("quantity_fact"),
+        )
+        .select_related("order__warehouse", "material")
+        .order_by("-order__updated_at", "id")
     )
+    shortages = []
+    for item in short_items[:SHORTAGES_SHOWN]:
+        missing = item.quantity - item.quantity_fact
+        price = item.supplier_price or item.material.current_avg_price
+        shortages.append({"item": item, "missing": missing, "sum": missing * price})
 
-    # Втрати
-    # Фільтруємо Transaction по warehouse__in=allowed
-    base_tx_qs = restrict_report_qs(Transaction.objects.all(), request.user)
-    losses = work_writeoffs_qs(base_tx_qs.filter(transaction_type="LOSS")).order_by(
-        "-date"
-    )[:10]
+    losses = work_writeoffs_qs(
+        restrict_report_qs(Transaction.objects.all(), request.user).filter(
+            transaction_type="LOSS"
+        )
+    )
+    loss_by_wh = (
+        losses.values("warehouse__name")
+        .annotate(
+            count=Count("id"),
+            total_loss_sum=Sum(
+                F("quantity") * F("price"),
+                output_field=DecimalField(max_digits=20, decimal_places=2),
+            ),
+        )
+        .order_by("-total_loss_sum")[:5]
+    )
 
     return render(
         request,
         "warehouse/problem_areas.html",
         {
             "overdue": overdue,
-            "recent_losses": losses,
+            "critical_wh": _over_budget(warehouses),
+            "no_budget": [wh.name for wh in warehouses if not wh.budget_limit],
+            "shortages": shortages,
+            "shortages_count": short_items.count(),
+            "loss_by_wh": loss_by_wh,
+            "recent_losses": losses.select_related("material", "warehouse").order_by(
+                "-date", "-id"
+            )[:3],
             "today": timezone.localdate(),
         },
     )
@@ -647,10 +731,13 @@ def movement_history(request):
     )
 
     qs, date_from, date_to = _apply_date_filter(qs, request)
-    mat_id = request.GET.get("material")
+    material = request.GET.get("material", "").strip()
 
-    if mat_id:
-        qs = qs.filter(material_id=mat_id)
+    if material:
+        qs = qs.filter(
+            Q(material__name__icontains=material)
+            | Q(material__article__icontains=material)
+        )
 
     paginator = Paginator(qs, 50)
     page_obj = paginator.get_page(request.GET.get("page"))
@@ -672,9 +759,16 @@ def procurement_journal(request):
         .prefetch_related("items__material", "items__supplier")
         .order_by("-updated_at")
     )
+    orders_qs, date_from, date_to = _apply_date_filter(
+        orders_qs, request, field="created_at__date"
+    )
     paginator = Paginator(orders_qs, 25)
     page_obj = paginator.get_page(request.GET.get("page"))
-    return render(request, "warehouse/procurement_journal.html", {"orders": page_obj})
+    return render(
+        request,
+        "warehouse/procurement_journal.html",
+        {"orders": page_obj, "date_from": date_from, "date_to": date_to},
+    )
 
 
 @reports_access_required
@@ -684,22 +778,9 @@ def objects_comparison(request):
     warehouses = report_warehouses(request.user)
     data = []
 
-    # Вираз для вартості
-    spent_expr = ExpressionWrapper(
-        F("quantity") * F("price"),
-        output_field=DecimalField(max_digits=14, decimal_places=2),
-    )
-
     # Реальні витрати (без переміщень) по всіх складах одним запитом
     warehouses = list(warehouses)
-    spent_by_wh = {
-        row["warehouse_id"]: row["s"]
-        for row in work_writeoffs_qs(
-            Transaction.objects.filter(warehouse__in=warehouses)
-        )
-        .values("warehouse_id")
-        .annotate(s=Sum(spent_expr))
-    }
+    spent_by_wh = spent_by_warehouse(warehouses)
 
     for wh in warehouses:
         spent = spent_by_wh.get(wh.id) or Decimal("0.00")
@@ -709,7 +790,8 @@ def objects_comparison(request):
                 "name": wh.name,
                 "budget": wh.budget_limit,
                 "spent": spent,
-                "percent": (spent / wh.budget_limit * 100)
+                "diff": wh.budget_limit - spent,
+                "percent": int(spent / wh.budget_limit * 100)
                 if wh.budget_limit > 0
                 else 0,
             }
@@ -734,6 +816,9 @@ def global_audit_log(request):
         logs = logs.filter(user__username__icontains=f_user)
     if f_action:
         logs = logs.filter(action_type=f_action)
+    f_date = parse_date_param(request.GET.get("date"))
+    if f_date:
+        logs = logs.filter(timestamp__date=f_date)
 
     action_types = AuditLog.ACTION_TYPES if hasattr(AuditLog, "ACTION_TYPES") else []
 

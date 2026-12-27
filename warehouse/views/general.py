@@ -27,7 +27,6 @@ from ..models import (
     Category,
 )
 from ..forms import UserUpdateForm, ProfileUpdateForm
-from ..services import inventory
 from .utils import get_user_warehouses, get_warehouse_balance, check_access, log_audit
 from .foreman import incoming_orders
 from ..decorators import rate_limit, staff_required
@@ -147,6 +146,11 @@ def profile_view(request):
         "p_form": p_form,
         "assigned_warehouses": get_user_warehouses(request.user),
         "active_wh_id": request.session.get("active_warehouse_id"),
+        "my_orders_count": Order.objects.filter(created_by=request.user).count(),
+        # Переміщення записане двома рядками, але це одна операція
+        "my_transactions_count": Transaction.objects.filter(created_by=request.user)
+        .exclude(transaction_type="IN", transfer_group_id__isnull=False)
+        .count(),
     }
     return render(request, "warehouse/profile.html", context)
 
@@ -187,11 +191,7 @@ def material_list(request):
     Список матеріалів з пошуком та пагінацією.
     """
     query = request.GET.get("q", "")
-    low_only = request.GET.get("low") == "1"
-    if low_only:
-        materials_list = inventory.low_stock_materials().select_related("category")
-    else:
-        materials_list = Material.objects.select_related("category").order_by("name")
+    materials_list = Material.objects.select_related("category").order_by("name")
 
     if query:
         materials_list = materials_list.filter(
@@ -209,8 +209,7 @@ def material_list(request):
         "warehouse/material_list.html",
         {
             "materials": materials,
-            "low_only": low_only,
-            "page_title": "Критичні залишки" if low_only else "Довідник матеріалів",
+            "page_title": "Довідник матеріалів",
         },
     )
 

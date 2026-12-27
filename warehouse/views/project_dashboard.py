@@ -3,15 +3,19 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Sum, F, DecimalField, ExpressionWrapper
 from django.utils import timezone
 from ..models import Transaction, StageLimit
+from .concrete_analytics import CONCRETE_NAME
 
 # Імпортуємо правильні функції з utils
 from .utils import (
     report_warehouses,
-    get_multi_warehouse_balance,
+    low_stock_by_warehouse,
     restrict_report_qs,
     get_stage_fact_map,
     work_writeoffs_qs,
 )
+
+# Скільки етапів показувати в «Прогресі бетонування»
+CONCRETE_STAGES_SHOWN = 6
 
 
 @login_required
@@ -41,37 +45,18 @@ def project_dashboard(request):
     )
 
     # 3. Критичні залишки
-    critical_items = []
-    warehouses = list(report_warehouses(request.user))
-    # Залишки всіх складів двома запитами замість окремих запитів на кожен склад
-    balances = get_multi_warehouse_balance(warehouses)
+    critical_items = low_stock_by_warehouse(report_warehouses(request.user))
 
-    for wh in warehouses:
-        balance = balances.get(wh.id, {})
-
-        for material, qty in balance.items():
-            min_limit = material.min_limit or 0
-
-            if min_limit > 0 and qty <= min_limit:
-                critical_items.append(
-                    {
-                        "warehouse": wh.name,
-                        "material": material.name,
-                        "quantity": qty,
-                        "unit": material.unit,
-                        "min_limit": min_limit,
-                    }
-                )
-
-    # 4. Бетонування (KPI) - Приклад
+    # 4. Бетонування: спершу етапи, де вже найбільше залито, щоб перевитрату було видно
     concrete_stages = []
-    # Беремо ліміти для етапів
     limits = list(
         restrict_report_qs(
-            StageLimit.objects.select_related("stage", "material"),
+            StageLimit.objects.filter(
+                material__name__iregex=CONCRETE_NAME
+            ).select_related("stage__warehouse", "material"),
             request.user,
             "stage__warehouse",
-        ).order_by("stage__id")[:6]
+        ).order_by("stage__id", "material__name")
     )
     fact_map = get_stage_fact_map(limits)
 
@@ -82,12 +67,17 @@ def project_dashboard(request):
 
         concrete_stages.append(
             {
-                "name": lim.stage.name,
+                "name": f"{lim.stage.name}, {lim.stage.warehouse.name}",
+                "material": lim.material.name,
                 "plan": int(lim.planned_quantity),
                 "fact": int(fact),
                 "percent": int(percent),
+                "over": fact > lim.planned_quantity,
             }
         )
+
+    concrete_stages.sort(key=lambda stage: stage["percent"], reverse=True)
+    concrete_stages = concrete_stages[:CONCRETE_STAGES_SHOWN]
 
     # 5. Останні події
     recent_logs = []

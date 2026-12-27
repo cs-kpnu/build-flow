@@ -13,6 +13,8 @@ from django.urls import reverse
 from warehouse.models import Material, Order, OrderItem
 from warehouse.services import inventory, notifications
 
+from warehouse.views.utils import low_stock_by_warehouse
+
 from .base import BaseTestCase
 
 
@@ -161,7 +163,8 @@ class LowStockTests(BaseTestCase):
         Material.objects.update(min_limit=Decimal("10"))
 
     def names(self):
-        return [m.name for m in inventory.low_stock_materials()]
+        items = low_stock_by_warehouse([self.wh_main, self.wh_site])
+        return [(i["material"].name, i["warehouse"].name) for i in items]
 
     def test_enough_stock_is_not_critical(self):
         self.add_stock(qty=11)
@@ -171,20 +174,25 @@ class LowStockTests(BaseTestCase):
         self.add_stock(qty=10)
         self.add_stock(material=self.mat_brick, qty=5)
         inventory.create_writeoff(self.mat_brick, self.wh_main, 5, self.staff_user)
-        self.assertEqual(self.names(), ["Brick", "Cement"])
-
-    def test_warehouses_are_summed_and_transfers_do_not_matter(self):
-        self.add_stock(qty=12)
-        inventory.create_transfer(
-            self.staff_user, self.mat_cement, self.wh_main, self.wh_site, 6
+        self.assertEqual(
+            self.names(),
+            [("Brick", self.wh_main.name), ("Cement", self.wh_main.name)],
         )
-        self.assertEqual(self.names(), [])
+
+    def test_full_warehouse_does_not_hide_empty_site(self):
+        self.add_stock(qty=500)
+        inventory.create_transfer(
+            self.staff_user, self.mat_cement, self.wh_main, self.wh_site, 4
+        )
+        self.assertEqual(self.names(), [("Cement", self.wh_site.name)])
+        (item,) = low_stock_by_warehouse([self.wh_main, self.wh_site])
+        self.assertEqual((item["quantity"], item["elsewhere"]), (4, 496))
 
     def test_deleted_receipt_is_not_counted(self):
         self.add_stock(qty=5)
         inventory.soft_delete_transaction(self.add_stock(qty=50))
-        material = inventory.low_stock_materials().get()
-        self.assertEqual(material.stock, Decimal("5"))
+        (item,) = low_stock_by_warehouse([self.wh_main])
+        self.assertEqual(item["quantity"], Decimal("5"))
 
     def test_material_never_stocked_is_not_listed(self):
         self.assertEqual(self.names(), [])
@@ -195,9 +203,10 @@ class LowStockTests(BaseTestCase):
         self.login_staff()
         resp = self.client.get(reverse("manager_dashboard"))
         self.assertEqual(resp.context["low_stock_count"], 1)
-        resp = self.client.get(reverse("material_list"), {"low": "1"})
-        self.assertEqual([m.name for m in resp.context["materials"]], ["Cement"])
-        resp = self.client.get(reverse("stock_balance_report"))
+        resp = self.client.get(reverse("project_dashboard"))
+        self.assertEqual(len(resp.context["critical_items"]), 1)
+        self.add_stock(material=self.mat_brick, qty=50)
+        resp = self.client.get(reverse("stock_balance_report"), {"low": "1"})
         self.assertEqual(
             [(r["material"], r["status"]) for r in resp.context["report_data"]],
             [("Cement", "critical")],

@@ -1,4 +1,5 @@
 {% extends 'warehouse/base.html' %}
+{% load warehouse_math %}
 
 {% block title %}Проблемні моменти{% endblock %}
 
@@ -12,7 +13,7 @@
         <div class="col-lg-6">
             <div class="card h-100 border-danger shadow-sm">
                 <div class="card-header bg-danger text-white fw-bold d-flex justify-content-between">
-                    <span>🔥 Протерміновані поставки (Active)</span>
+                    <span>🔥 Протерміновані заявки</span>
                     <span class="badge text-danger">{{ overdue|length }}</span>
                 </div>
                 <div class="table-responsive">
@@ -31,6 +32,7 @@
                                 <td>
                                     <a href="{% url 'manager_order_detail' order.id %}" class="fw-bold text-decoration-none">#{{ order.id }}</a>
                                     <div class="small text-muted"><i class="bi bi-building me-1"></i>{{ order.warehouse.name }}</div>
+                                    <div class="small text-muted">{{ order.get_status_display }}</div>
                                 </td>
                                 <td>
                                     <!-- Канонічний вивід через items -->
@@ -67,7 +69,7 @@
         <!-- 2. ПЕРЕВИТРАТИ БЮДЖЕТУ (DRILL-DOWN) -->
         <div class="col-lg-6">
             <div class="card h-100 border-warning shadow-sm">
-                <div class="card-header bg-warning text-body fw-bold d-flex justify-content-between">
+                <div class="card-header bg-warning text-dark fw-bold d-flex justify-content-between">
                     <span>💰 Перевищення бюджету</span>
                     <span class="badge bg-dark text-warning">{{ critical_wh|length }}</span>
                 </div>
@@ -85,10 +87,10 @@
                             {% for item in critical_wh %}
                             <tr class="">
                                 <td class="fw-bold">{{ item.name }}</td>
-                                <td class="text-end">{{ item.limit|floatformat:0 }}</td>
+                                <td class="text-end">{{ item.limit|floatformat:"0g" }}</td>
                                 <td class="text-end text-danger fw-bold">
-                                    +{{ item.overrun|floatformat:0 }} ₴<br>
-                                    <small class="text-muted">({{ item.percent }}%)</small>
+                                    +{{ item.overrun|floatformat:"0g" }} ₴<br>
+                                    <small class="text-muted">(витрачено {{ item.percent }}%)</small>
                                 </td>
                                 <td class="text-end">
                                     <button class="btn btn-sm btn-outline-dark" type="button" data-bs-toggle="collapse" data-bs-target="#collapse{{ forloop.counter }}">
@@ -104,7 +106,7 @@
                                             {% for exp in item.top_expenses %}
                                             <li class="list-group-item d-flex justify-content-between px-0 py-1">
                                                 <span>{{ exp.material__name }}</span>
-                                                <span class="text-danger fw-bold">{{ exp.total|floatformat:0 }} ₴</span>
+                                                <span class="text-danger fw-bold">{{ exp.total|floatformat:"0g" }} ₴</span>
                                             </li>
                                             {% empty %}
                                                 <li class="list-group-item text-muted">Деталі відсутні</li>
@@ -114,59 +116,57 @@
                                 </td>
                             </tr>
                             {% empty %}
-                            <tr><td colspan="4" class="text-center text-muted p-3">Всі об'єкти в рамках бюджету.</td></tr>
+                            <tr><td colspan="4" class="text-center text-muted p-3">Перевищень немає.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
+                {% if no_budget %}
+                <div class="card-footer small text-muted">Бюджет не задано, тож не перевіряється: {{ no_budget|join:", " }}.</div>
+                {% endif %}
             </div>
         </div>
 
         <!-- 3. НЕДОСТАЧІ ПРИ ПРИЙОМІ -->
         <div class="col-lg-6">
             <div class="card h-100 border-secondary shadow-sm">
-                <div class="card-header bg-secondary text-white fw-bold">
-                    📉 Недостачі (Факт < План)
+                <div class="card-header bg-secondary text-white fw-bold d-flex justify-content-between">
+                    <span>📉 Закрито, але привезли не все</span>
+                    <span class="badge bg-dark">{{ shortages_count }}</span>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover mb-0 align-middle">
-                        <thead class="">
+                        <thead>
                             <tr>
-                                <th>Заявка</th>
-                                <th>Матеріали</th>
-                                <th class="text-center">Різниця</th>
-                                <th class="text-end">Сума збитку</th>
+                                <th>Заявка / Об'єкт</th>
+                                <th>Матеріал</th>
+                                <th class="text-end">Не довезли</th>
+                                <th class="text-end">Вартість</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {% for item in shortages %}
+                            {% for row in shortages %}
                             <tr>
-                                <td><a href="{% url 'manager_order_detail' item.order.id %}" class="text-body">#{{ item.order.id }}</a></td>
                                 <td>
-                                    <!-- Безпечний вивід матеріалів (Канонічний) -->
-                                    {% for ord_item in item.order.items.all|slice:":2" %}
-                                        <div class="small text-truncate" style="max-width: 150px;" title="{{ ord_item.material.name }}">
-                                            • {{ ord_item.material.name }}
-                                        </div>
-                                    {% empty %}
-                                        <span class="small text-muted">-</span>
-                                    {% endfor %}
-                                    
-                                    {% if item.order.items.count > 2 %}
-                                        <small class="text-muted ps-2">+ ще {{ item.order.items.count|add:"-2" }}</small>
-                                    {% endif %}
+                                    <a href="{% url 'manager_order_detail' row.item.order_id %}" class="fw-bold text-decoration-none">#{{ row.item.order_id }}</a>
+                                    <div class="small text-muted">{{ row.item.order.warehouse.name }}</div>
                                 </td>
-                                <td class="text-center text-danger fw-bold">
-                                    -{{ item.diff }}
+                                <td>{{ row.item.material.name }}</td>
+                                <td class="text-end text-danger fw-bold">
+                                    {{ row.missing|qty }} {{ row.item.material.unit }}
+                                    <div class="small text-muted fw-normal">прийнято {{ row.item.quantity_fact|qty }} з {{ row.item.quantity|qty }}</div>
                                 </td>
-                                <td class="text-end">{{ item.sum }} ₴</td>
+                                <td class="text-end text-nowrap">{{ row.sum|floatformat:"0g" }} ₴</td>
                             </tr>
                             {% empty %}
-                            <tr><td colspan="4" class="text-center text-muted p-3">Недостач не зафіксовано.</td></tr>
+                            <tr><td colspan="4" class="text-center text-muted p-3">Усі закриті заявки привезли повністю.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
+                {% if shortages_count > shortages|length %}
+                <div class="card-footer small text-muted">Показано останні {{ shortages|length }} з {{ shortages_count }}.</div>
+                {% endif %}
             </div>
         </div>
 
@@ -183,9 +183,9 @@
                         <li class="list-group-item d-flex justify-content-between align-items-center px-0">
                             <div>
                                 <span class="fw-bold">{{ row.warehouse__name }}</span>
-                                <div class="small text-muted">{{ row.count }} випадків</div>
+                                <div class="small text-muted">Випадків: {{ row.count }}</div>
                             </div>
-                            <span class="badge bg-danger rounded-pill">{{ row.total_loss_sum|floatformat:2 }} ₴</span>
+                            <span class="badge bg-danger rounded-pill">{{ row.total_loss_sum|floatformat:"2g" }} ₴</span>
                         </li>
                         {% empty %}
                         <li class="list-group-item text-center text-muted">Втрат не зафіксовано</li>
@@ -195,14 +195,14 @@
                     <hr>
                     <h6 class="text-muted small text-uppercase mb-2">Останні інциденти:</h6>
                     <div class="list-group">
-                        {% for t in recent_losses|slice:":3" %}
+                        {% for t in recent_losses %}
                         <div class="list-group-item list-group-item-action">
                             <div class="d-flex w-100 justify-content-between">
                                 <h6 class="mb-1 text-danger">{{ t.material.name }}</h6>
-                                <small>{{ t.created_at|date:"d.m" }}</small>
+                                <small>{{ t.date|date:"d.m.Y" }}</small>
                             </div>
                             <p class="mb-1 small">
-                                <b>{{ t.quantity }} {{ t.material.unit }}</b> на {{ t.warehouse.name }}
+                                <b>{{ t.quantity|qty }} {{ t.material.unit }}</b> на {{ t.warehouse.name }}
                             </p>
                             <small class="text-muted">{{ t.description|default:"Без коментаря" }}</small>
                         </div>

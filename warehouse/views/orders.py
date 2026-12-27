@@ -7,7 +7,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
-import datetime
 from decimal import Decimal, InvalidOperation
 from django.http import HttpResponse
 import logging
@@ -31,6 +30,7 @@ from .utils import (
     check_access,
     capture_order_snapshot,
     compute_order_diff,
+    parse_date_param,
     restrict_warehouses_qs,
 )
 from ..decorators import staff_required, logistics_access_required
@@ -39,16 +39,6 @@ from ..roles import can_ship
 # ==============================================================================
 # СПИСОК ЗАЯВОК (ORDER LIST)
 # ==============================================================================
-
-
-def _parse_date(value):
-    """Безпечно парсить дату з GET-параметра. Повертає None при помилці."""
-    if not value:
-        return None
-    try:
-        return datetime.date.fromisoformat(str(value).strip())
-    except (ValueError, TypeError):
-        return None
 
 
 @login_required
@@ -80,8 +70,8 @@ def order_list(request):
 
     # Фільтрація по датах
     # Некоректна дата в GET більше не дає 500, а просто ігнорується
-    date_from = _parse_date(request.GET.get("date_from"))
-    date_to = _parse_date(request.GET.get("date_to"))
+    date_from = parse_date_param(request.GET.get("date_from"))
+    date_to = parse_date_param(request.GET.get("date_to"))
     if date_from:
         orders = orders.filter(created_at__date__gte=date_from)
     if date_to:
