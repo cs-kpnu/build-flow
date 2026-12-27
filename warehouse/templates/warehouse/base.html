@@ -98,6 +98,21 @@
             #content-wrapper { margin: 0 !important; padding-top: 0 !important; }
         }
         [data-fixed-theme] #theme-toggle { display: none; }
+
+        /* Tom Select має власні темні літери, яких не видно в темній темі */
+        [data-bs-theme="dark"] .ts-control,
+        [data-bs-theme="dark"] .ts-control input,
+        [data-bs-theme="dark"] .ts-dropdown {
+            color: var(--bs-body-color);
+        }
+        [data-bs-theme="dark"] .ts-dropdown {
+            background: var(--bs-body-bg);
+            border-color: var(--bs-border-color);
+        }
+        [data-bs-theme="dark"] .ts-dropdown .active {
+            background: var(--bs-tertiary-bg);
+            color: var(--bs-emphasis-color);
+        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
@@ -209,15 +224,9 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        {% if first_warehouse %}
-                        <a href="{% url 'warehouse_detail' first_warehouse.pk %}" class="nav-link {% if route_name == 'warehouse_detail' %}active{% endif %}">
+                        <a href="{% url 'object_list' %}" class="nav-link {% if route_name == 'object_list' or route_name == 'object_detail' or route_name == 'object_edit' or route_name == 'object_create' or route_name == 'stage_edit' or route_name == 'stage_create' or route_name == 'warehouse_detail' %}active{% endif %}">
                             <i class="bi bi-building"></i> Об'єкти
                         </a>
-                        {% else %}
-                        <a href="#" class="nav-link disabled">
-                            <i class="bi bi-building"></i> Об'єкти
-                        </a>
-                        {% endif %}
                     </li>
 
                     <!-- ЗВІТИ - фінанси та документи -->
@@ -283,6 +292,19 @@
                     <li class="nav-item">
                         <a href="{% url 'mechanisms_analytics' %}" class="nav-link {% if route_name == 'mechanisms_analytics' %}active{% endif %}">
                             <i class="bi bi-truck-front"></i> Механізми
+                        </a>
+                    </li>
+
+                    <!-- НАЛАШТУВАННЯ - люди й довідники -->
+                    <div class="sidebar-heading">Налаштування</div>
+                    <li class="nav-item">
+                        <a href="{% url 'people' %}" class="nav-link {% if route_name == 'people' or route_name == 'person_edit' or route_name == 'person_create' %}active{% endif %}">
+                            <i class="bi bi-person-gear"></i> Люди
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{% url 'references' %}" class="nav-link {% if route_name == 'references' %}active{% endif %}">
+                            <i class="bi bi-journals"></i> Довідники
                         </a>
                     </li>
 
@@ -485,7 +507,7 @@
                 <button id="theme-toggle" class="btn btn-sm btn-outline-secondary" onclick="toggleTheme()" title="Змінити тему">
                     <i class="bi bi-moon-fill" id="theme-icon"></i>
                 </button>
-                {% if user.is_staff %}
+                {% if user.is_superuser %}
                     <a href="{% url 'admin:index' %}" target="_blank" class="btn btn-sm btn-outline-dark">Адмінка</a>
                 {% endif %}
             </div>

@@ -2,7 +2,8 @@
 
 /**
  * create_order.js
- * Логіка для сторінки створення/редагування заявки.
+ * Логіка для сторінки створення/редагування заявки. Рядки (п. 2) працюють так само
+ * на сторінках етапу й постачальника (manage/form.html).
  * Включає:
  * 1. UX завантаження файлів (Drag & Drop, Preview, Validation).
  * 2. Роботу з FormSet (динамічне додавання/видалення рядків).
@@ -160,7 +161,7 @@ window.CreateOrder = {
         const addBtn = document.getElementById('add-item-btn');
         const container = document.getElementById('formset-container');
         const emptyFormTemplate = document.getElementById('empty-form');
-        const totalForms = document.getElementById('id_items-TOTAL_FORMS');
+        const totalForms = document.querySelector('input[name$="-TOTAL_FORMS"]');
 
         // Логіка додавання рядка
         if (addBtn && container && emptyFormTemplate && totalForms) {

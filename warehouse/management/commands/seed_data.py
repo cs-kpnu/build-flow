@@ -97,10 +97,11 @@ class Command(BaseCommand):
     # ──────────────────────────────────────────────
     def _clear(self):
         AuditLog.objects.all().delete()
-        Transaction.objects.all().delete()
+        # Разом із кошиком, інакше він утримав би етапи й матеріали
+        Transaction.all_objects.all().delete()
         OrderItem.objects.all().delete()
         OrderComment.objects.all().delete()
-        Order.objects.all().delete()
+        Order.all_objects.all().delete()
         StageLimit.objects.all().delete()
         ConstructionStage.objects.all().delete()
         SupplierPrice.objects.all().delete()

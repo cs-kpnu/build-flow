@@ -4,8 +4,10 @@ from django.urls import path
 from .views import (
     foreman,
     general,
+    manage,
     manager,
     orders,
+    people,
     reports,
     stocktake,
     transactions,
@@ -139,6 +141,40 @@ urlpatterns = [
         general.import_materials_template,
         name="import_materials_template",
     ),
+    path("materials/add/", manage.material_edit, name="material_create"),
+    path("materials/<int:pk>/edit/", manage.material_edit, name="material_edit"),
+    path("materials/<int:pk>/delete/", manage.material_delete, name="material_delete"),
+    # ==============================================================================
+    # ОБ'ЄКТИ, ЕТАПИ, ДОВІДНИКИ, ЛЮДИ
+    # ==============================================================================
+    path("objects/", manage.object_list, name="object_list"),
+    path("objects/add/", manage.object_edit, name="object_create"),
+    path("objects/<int:pk>/", manage.object_detail, name="object_detail"),
+    path("objects/<int:pk>/edit/", manage.object_edit, name="object_edit"),
+    path("objects/<int:pk>/delete/", manage.object_delete, name="object_delete"),
+    path("objects/<int:object_pk>/stages/add/", manage.stage_edit, name="stage_create"),
+    path("stages/<int:pk>/edit/", manage.stage_edit, name="stage_edit"),
+    path("stages/<int:pk>/delete/", manage.stage_delete, name="stage_delete"),
+    path("references/", manage.references, name="references"),
+    path("references/categories/add/", manage.category_edit, name="category_create"),
+    path("references/categories/<int:pk>/", manage.category_edit, name="category_edit"),
+    path(
+        "references/categories/<int:pk>/delete/",
+        manage.category_delete,
+        name="category_delete",
+    ),
+    path("references/suppliers/add/", manage.supplier_edit, name="supplier_create"),
+    path("references/suppliers/<int:pk>/", manage.supplier_edit, name="supplier_edit"),
+    path(
+        "references/suppliers/<int:pk>/delete/",
+        manage.supplier_delete,
+        name="supplier_delete",
+    ),
+    path("people/", people.people, name="people"),
+    path("people/add/", people.person_edit, name="person_create"),
+    path("people/<int:pk>/", people.person_edit, name="person_edit"),
+    path("people/<int:pk>/password/", people.person_password, name="person_password"),
+    path("people/<int:pk>/access/", people.person_access, name="person_access"),
     # ==============================================================================
     # ЗВІТИ (REPORTS)
     # ==============================================================================

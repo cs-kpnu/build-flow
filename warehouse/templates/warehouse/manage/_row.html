@@ -1,0 +1,16 @@
+<tr class="item-row">
+    <td class="ps-3 pe-1">
+        {{ row.id }}{{ row.material }}
+        {% for error in row.material.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        {% for error in row.non_field_errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+    </td>
+    <td style="width: 35%;">
+        {% if row.planned_quantity %}{{ row.planned_quantity }}{% else %}{{ row.price }}{% endif %}
+        {% for error in row.planned_quantity.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        {% for error in row.price.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+    </td>
+    <td class="text-center px-0" style="width: 48px;">
+        <span class="d-none">{{ row.DELETE }}</span>
+        <button type="button" class="btn btn-link text-danger p-2" data-action="remove-row" aria-label="Прибрати рядок"><i class="bi bi-x-circle-fill fs-5"></i></button>
+    </td>
+</tr>
