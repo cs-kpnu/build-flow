@@ -27,6 +27,7 @@ from ..models import (
     Category,
 )
 from ..forms import UserUpdateForm, ProfileUpdateForm
+from ..services.pricing import refresh_material_price
 from .utils import get_user_warehouses, get_warehouse_balance, check_access, log_audit
 from .foreman import incoming_orders
 from ..decorators import rate_limit, staff_required
@@ -562,6 +563,8 @@ def import_materials(request):
 
         try:
             material.save()
+            # Ціна з файлу початкова: щойно є закупівлі, рахуємо за ними
+            refresh_material_price(material)
             if is_new:
                 created += 1
             else:

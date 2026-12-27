@@ -477,6 +477,9 @@ def stock_balance_report(request):
             "categories": Category.objects.order_by("name"),
             "selected_cat": selected_cat_id,
             "low_only": low_only,
+            "unpriced_count": sum(
+                row["quantity"] > 0 and not row["avg_price"] for row in report_data
+            ),
         },
     )
 

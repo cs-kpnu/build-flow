@@ -8,6 +8,7 @@ from django.db.models import (
 )
 from django.utils import timezone
 from ..models import Transaction, Material, Order, OrderComment, OrderItem
+from .pricing import refresh_material_price
 
 
 def format_qty(value):
@@ -98,6 +99,7 @@ class InvalidPriceError(ValueError):
     pass
 
 
+@transaction.atomic
 def create_incoming(
     material,
     warehouse,
@@ -131,7 +133,9 @@ def create_incoming(
                 f"Ціна не може бути від'ємною, отримано: {price_dec}"
             )
 
-    # IN не вимагає перевірки залишків
+    # IN не вимагає перевірки залишків. Матеріал блокуємо до запису: інакше два
+    # паралельні приходи чекали б одне на одного, перераховуючи середню ціну
+    lock_materials([material.pk])
     txn = Transaction.objects.create(
         transaction_type="IN",
         material=material,
@@ -144,8 +148,8 @@ def create_incoming(
         photo=photo,
     )
 
-    if price_dec > 0:
-        material.update_material_avg_price()
+    if price_dec > 0 or date < timezone.localdate():
+        refresh_material_price(material)
 
     return txn
 
@@ -179,11 +183,12 @@ def create_writeoff(
         raise InvalidQuantityError(f"Кількість має бути додатною, отримано: {qty_dec}")
 
     with transaction.atomic():
-        # Блокуємо матеріал, щоб уникнути race condition при паралельних списаннях
-        Material.objects.select_for_update().get(pk=material.pk)
+        # Блокуємо матеріал, щоб уникнути race condition при паралельних списаннях.
+        # Ціну беремо із заблокованого рядка: паралельний прихід міг її змінити
+        locked = Material.objects.select_for_update().get(pk=material.pk)
         assert_stock_available(warehouse, material, qty_dec)
 
-        price_dec = material.current_avg_price
+        price_dec = locked.current_avg_price
 
         txn = Transaction.objects.create(
             transaction_type=transaction_type,  # 'OUT' або 'LOSS'
@@ -197,8 +202,25 @@ def create_writeoff(
             stage=stage,
             photo=photo,
         )
+        if date < timezone.localdate():
+            _price_backdated(txn)
 
     return txn
+
+
+def _price_backdated(txn):
+    """
+    Списання заднім числом коштує стільки, скільки товар коштував тоді, а те, що
+    лишилося після нього, могло подорожчати чи подешевшати.
+    """
+    average = txn.price
+    Transaction.objects.filter(pk=txn.pk).update(price=0)
+    refresh_material_price(txn.material)
+    txn.refresh_from_db(fields=["price"])
+    if not txn.price and average:
+        # Закупівель із ціною немає, є лише ціна з довідника
+        txn.price = average
+        txn.save(update_fields=["price"])
 
 
 @transaction.atomic
@@ -230,12 +252,12 @@ def create_transfer(
         raise ValueError("Склад-джерело і призначення не можуть співпадати.")
 
     # Блокуємо матеріал, щоб уникнути race condition при паралельних трансферах
-    Material.objects.select_for_update().get(pk=material.pk)
+    locked = Material.objects.select_for_update().get(pk=material.pk)
 
     # Валідація залишків на джерелі
     assert_stock_available(source_warehouse, material, qty_dec)
 
-    price_dec = material.current_avg_price
+    price_dec = locked.current_avg_price
 
     # 1. Списання з джерела (OUT)
     Transaction.objects.create(
@@ -320,9 +342,8 @@ def process_order_receipt(
 
     # Блокуємо рядок заявки щоб уникнути дублювання при паралельних запитах
     order = _lock_order_for_receipt(order, expected_received)
-    if order.source_warehouse:
-        # Прийом списує товар з іншого складу, тож блокуємо матеріали, як і списання
-        _lock_materials(order.items.values("material"))
+    # Прийом змінює середню ціну, а переміщення ще й списує товар з іншого складу
+    lock_materials(order.items.values("material"))
 
     transfer_group_id = None
     if order.source_warehouse:
@@ -443,8 +464,8 @@ def process_order_receipt(
     created_transactions = Transaction.objects.bulk_create(txns_to_create)
 
     # Оновлюємо середні ціни (один запит на унікальний матеріал)
-    for material in materials_to_update_price:
-        material.update_material_avg_price()
+    for material in sorted(materials_to_update_price, key=lambda m: m.pk):
+        refresh_material_price(material)
 
     # === ФАЗА 3: Оновлення статусу заявки ===
     # Закриваємо, лише коли привезли все або решти вже не чекають
@@ -547,20 +568,19 @@ class BrokenTransferError(ValueError):
     """Від переміщення лишилася тільки частина, повернути його не можна."""
 
 
-def _lock_materials(ids):
+def lock_materials(ids):
     """Блокує матеріали в сталому порядку, щоб паралельні операції не заклинили."""
     list(Material.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
 
 
 def _refresh_avg_prices(txns):
-    """Видалений чи повернений прихід змінює середню ціну закупівлі."""
-    materials = {
-        t.material_id: t.material
-        for t in txns
-        if t.transaction_type == "IN" and not t.transfer_group_id and t.price > 0
-    }
+    """
+    Зміна, видалення чи повернення будь-якої операції змінює залишок, а з ним і те,
+    з чим змішалися пізніші закупівлі.
+    """
+    materials = {t.material_id: t.material for t in txns}
     for pk in sorted(materials):
-        materials[pk].update_material_avg_price()
+        refresh_material_price(materials[pk])
 
 
 def _check_transfer_is_whole(txns):
@@ -590,7 +610,7 @@ def _lock_related(txn, manager):
         related = manager.filter(transfer_group_id=txn.transfer_group_id)
     else:
         related = manager.filter(pk=txn.pk)
-    _lock_materials(related.values("material"))
+    lock_materials(related.values("material"))
     return list(related.select_related("material", "warehouse").order_by("pk"))
 
 
@@ -714,12 +734,20 @@ def _transfer_pair(txn, related):
     return min(halves, key=lambda t: abs(t.pk - txn.pk))
 
 
+def has_own_price(txn):
+    """Прихід, ціну якого вписали в ньому самому, а не в заявці."""
+    return (
+        txn.transaction_type == "IN" and not txn.order_id and not txn.transfer_group_id
+    )
+
+
 @transaction.atomic
-def correct_transaction(txn, user, quantity, date, reason=""):
+def correct_transaction(txn, user, quantity, date, reason="", price=None):
     """
-    Виправляє кількість і дату вже проведеної операції. У переміщення змінюються обидві
-    половини, у приходу по заявці — прийняте в ній. Якщо товар уже витрачено і залишок
-    став би від'ємним, піднімає InsufficientStockError.
+    Виправляє кількість, дату і ціну вже проведеної операції. Ціну (якщо її передано)
+    можна змінити лише в приході без заявки: решта бере її із заявки або із середньої.
+    У переміщення змінюються обидві половини, у приходу по заявці — прийняте в ній. Якщо
+    товар уже витрачено і залишок став би від'ємним, піднімає InsufficientStockError.
     Повертає зміни для журналу аудиту (порожньо, якщо нічого не змінилося).
     """
     related = _lock_related(txn, Transaction.objects)
@@ -745,6 +773,15 @@ def correct_transaction(txn, user, quantity, date, reason=""):
             "new": date.strftime("%d.%m.%Y"),
             "label": "Дата операції",
         }
+    if price is not None and price != current.price:
+        if not has_own_price(current):
+            raise InvalidPriceError("Ціну цієї операції тут не змінюють.")
+        changes["price"] = {
+            "old": f"{current.price:.2f}",
+            "new": f"{price:.2f}",
+            "label": "Ціна",
+        }
+        current.price = price
     if not changes:
         return changes
 
@@ -759,10 +796,10 @@ def correct_transaction(txn, user, quantity, date, reason=""):
     after = _balance_delta(txns, +1)
     _check_balance_after({key: before[key] + after[key] for key in before})
     for t in txns:
-        t.save(update_fields=["quantity", "date"])
+        t.save(update_fields=["quantity", "date", "price"])
+    _refresh_avg_prices(txns)
 
     if "quantity" in changes:
-        _refresh_avg_prices(txns)
         note = f"✏️ Прийом виправлено: {{rows}} (було {changes['quantity']['old']})."
         if reason:
             # Дужки в тексті користувача не мають зламати форматування

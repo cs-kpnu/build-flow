@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from ..models import Material, Transaction, Warehouse
 from ..templatetags.warehouse_math import qty as format_qty
+from .pricing import refresh_material_price
 
 ZERO = Decimal("0.000")
 MAX_FILE_SIZE = 5 * 1024 * 1024
@@ -442,5 +443,5 @@ def apply_count(warehouse, entries, user, comment=""):
             and r["price"]
             and r["price"] != r["material"].current_avg_price
         ):
-            r["material"].update_material_avg_price()
+            refresh_material_price(r["material"])
     return rows, created

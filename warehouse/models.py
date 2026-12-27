@@ -3,7 +3,7 @@ from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
-from django.db.models import Sum, F, DecimalField, Q
+from django.db.models import Sum, Q
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.contrib.contenttypes.models import ContentType
@@ -162,7 +162,6 @@ class Material(models.Model):
         Загальний залишок матеріалу по всіх складах.
         Сума приходів (IN) мінус сума витрат (OUT, LOSS).
         """
-        from django.db.models import Sum
 
         agg = self.transactions.aggregate(
             in_qty=Sum("quantity", filter=Q(transaction_type="IN")),
@@ -172,51 +171,6 @@ class Material(models.Model):
         out_qty = agg["out_qty"] or Decimal("0.000")
 
         return (in_qty - out_qty).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
-
-    def update_material_avg_price(self):
-        """
-        Перераховує середньозважену ціну на основі всіх приходів (IN).
-        Використовує тільки Decimal для точності.
-        Використовує select_for_update для запобігання race conditions.
-        """
-        from django.db import transaction
-
-        with transaction.atomic():
-            # Блокуємо рядок матеріалу для оновлення
-            locked_material = Material.objects.select_for_update().get(pk=self.pk)
-
-            # Беремо приходи (IN) від закупівель. Прихід по переміщенню між складами
-            # (transfer_group_id) — це той самий товар за поточною ціною, а не нова закупівля:
-            # якщо його рахувати, вага старої ціни штучно зростає.
-            # Приходи з ціною 0 (наприклад, введення початкових залишків без ціни)
-            # теж не враховуємо: інакше вони тягнуть середню ціну вниз.
-            in_txs = locked_material.transactions.filter(
-                transaction_type="IN", transfer_group_id__isnull=True, price__gt=0
-            )
-
-            # Агрегуємо: sum(qty * price), sum(qty)
-            aggregates = in_txs.aggregate(
-                total_value=Sum(
-                    F("quantity") * F("price"),
-                    output_field=DecimalField(max_digits=20, decimal_places=2),
-                ),
-                total_qty=Sum(
-                    "quantity",
-                    output_field=DecimalField(max_digits=20, decimal_places=3),
-                ),
-            )
-
-            total_val = aggregates["total_value"] or Decimal("0.00")
-            total_qty = aggregates["total_qty"] or Decimal("0.000")
-
-            if total_qty > 0:
-                new_price = (total_val / total_qty).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                )
-                # Оновлюємо через UPDATE запит для атомарності
-                Material.objects.filter(pk=self.pk).update(current_avg_price=new_price)
-                # Оновлюємо локальний об'єкт
-                self.current_avg_price = new_price
 
 
 class ConstructionStage(models.Model):

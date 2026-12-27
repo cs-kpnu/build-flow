@@ -1,13 +1,14 @@
 """
 Tests for model methods:
   - Material.total_stock property
-  - Material.update_material_avg_price()
+  - services.pricing.refresh_material_price()
 """
 
 from decimal import Decimal
 
 from warehouse.models import Material
 from warehouse.services import inventory
+from warehouse.services.pricing import refresh_material_price
 from warehouse.tests.base import BaseTestCase
 
 
@@ -62,7 +63,7 @@ class MaterialTotalStockTests(BaseTestCase):
 
 
 class MaterialAvgPriceTests(BaseTestCase):
-    """Tests for Material.update_material_avg_price()."""
+    """Tests for services.pricing.refresh_material_price()."""
 
     def test_single_incoming_sets_price(self):
         self.add_stock(qty=100, price=Decimal("40.00"))
@@ -89,9 +90,9 @@ class MaterialAvgPriceTests(BaseTestCase):
             name="NoTxMat", unit="pcs", current_avg_price=Decimal("5.00")
         )
         try:
-            mat.update_material_avg_price()
+            refresh_material_price(mat)
         except Exception as e:
-            self.fail(f"update_material_avg_price raised unexpectedly: {e}")
+            self.fail(f"refresh_material_price raised unexpectedly: {e}")
 
     def test_ignores_out_transactions(self):
         """OUT transactions do not factor into avg price calc."""
@@ -106,7 +107,7 @@ class MaterialAvgPriceTests(BaseTestCase):
     def test_price_zero_when_incoming_has_zero_price(self):
         """Incoming with price=0 should leave avg price as 0 (no update triggered)."""
         original_price = self.mat_cement.current_avg_price
-        # price=None defaults to 0.00 → update_material_avg_price NOT called
+        # price=None defaults to 0.00 → ціна не перераховується
         self.add_stock(qty=100, price=None)
         self.mat_cement.refresh_from_db()
         self.assertEqual(self.mat_cement.current_avg_price, original_price)

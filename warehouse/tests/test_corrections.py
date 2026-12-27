@@ -248,9 +248,9 @@ class OperationDateTests(CorrectionCase):
         txn = self.add_stock(qty=100)
         txn.date = timezone.localdate() - timedelta(days=900)
         txn.save()
-        self.correct(txn, "10")
+        self.correct(txn, "10", price="5")
         self.assertEqual(self.stock(), 10)
-        self.correct(txn, "10", date="1900-01-01")
+        self.correct(txn, "10", price="5", date="1900-01-01")
         txn.refresh_from_db()
         self.assertNotEqual(txn.date.year, 1900)
 

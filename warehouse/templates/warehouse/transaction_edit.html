@@ -30,6 +30,13 @@
                     {{ form.quantity }}
                     {% for error in form.quantity.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
                 </div>
+                {% if form.price %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="{{ form.price.id_for_label }}">{{ form.price.label }}</label>
+                    {{ form.price }}
+                    {% for error in form.price.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+                {% endif %}
                 <div class="mb-3">
                     <label class="form-label fw-bold" for="{{ form.date.id_for_label }}">Дата операції</label>
                     {{ form.date }}
@@ -43,7 +50,7 @@
                 {% if trans.transfer_group_id %}
                 <p class="small text-muted">Кількість зміниться на обох складах.</p>
                 {% elif trans.order_id %}
-                <p class="small text-muted">Прийняте в заявці теж зміниться. Якщо привезли не все, заявка знову чекатиме на решту.</p>
+                <p class="small text-muted">Ціну змінюють у самій заявці. Прийняте в заявці теж зміниться. Якщо привезли не все, заявка знову чекатиме на решту.</p>
                 {% endif %}
                 <button type="submit" class="btn btn-primary btn-lg w-100"><i class="bi bi-check-lg me-1"></i>Зберегти</button>
             </form>

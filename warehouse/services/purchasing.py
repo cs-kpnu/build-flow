@@ -7,6 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 
 from ..models import Material, Order, OrderComment, SupplierPrice, Transaction
+from .pricing import refresh_material_price
 
 ZERO = Decimal("0.00")
 
@@ -95,7 +96,7 @@ def _reprice_receipts(order, before, after):
             .update(price=price)
         )
         if changed:
-            Material.objects.get(pk=material_id).update_material_avg_price()
+            refresh_material_price(Material.objects.get(pk=material_id))
             repriced += changed
     return repriced
 

@@ -298,6 +298,7 @@ warehouse/                     # Основний застосунок
 │   ├── seed_data.py           # Генерація демо-даних
 │   ├── init_rbac.py           # Ініціалізація ролей та прав доступу
 │   ├── cleanup_transactions.py# Очищення кошика транзакцій
+│   ├── recalculate_prices.py  # Перерахунок середніх цін
 │   └── backup.py              # Резервні копії
 └── templates/                 # 44 HTML-шаблони (Bootstrap 5)
 ```
@@ -408,6 +409,13 @@ python manage.py init_rbac
 Копія бази даних і, з `--with-media`, завантажених фото. Див. [Резервні копії](#резервні-копії).
 ```bash
 python manage.py backup
+```
+
+### `recalculate_prices`
+Перераховує середні ціни за тим, що зараз лежить на складах, і дає ціну списанням, проведеним по 0 грн. Потрібна один раз після оновлення системи, у якій уже є операції: далі ціни рахуються самі. Без `--confirm` лише показує, що зміниться. Перед записом зробіть `backup`.
+```bash
+python manage.py recalculate_prices
+python manage.py recalculate_prices --confirm
 ```
 
 ### `cleanup_transactions`
