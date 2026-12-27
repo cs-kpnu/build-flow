@@ -3,9 +3,11 @@
 """
 
 import re
+from datetime import timedelta
 from decimal import Decimal
 
 from django.urls import reverse
+from django.utils import timezone
 
 from warehouse.models import Order, Transaction
 from warehouse.tests.base import BaseTestCase
@@ -67,6 +69,7 @@ class WriteoffFormTests(ForemanFlowCase):
 
     def test_error_keeps_type_date_and_own_warehouses(self):
         self.add_stock(qty=5)
+        date = (timezone.localdate() - timedelta(days=3)).isoformat()
         resp = self.client.post(
             self.url,
             {
@@ -74,11 +77,11 @@ class WriteoffFormTests(ForemanFlowCase):
                 "warehouse": self.wh_main.pk,
                 "material": self.mat_cement.pk,
                 "quantity": "50",
-                "date": "2026-03-01",
+                "date": date,
             },
         )
         self.assertRegex(resp.content.decode(), r'value="LOSS"\s+checked')
-        self.assertContains(resp, 'value="2026-03-01"')
+        self.assertContains(resp, f'value="{date}"')
         self.assertNotContains(resp, "Other Warehouse")
 
 
@@ -96,7 +99,7 @@ class TransferTests(ForemanFlowCase):
                 "target_warehouse": self.wh_site.pk,
                 "material": self.mat_cement.pk,
                 "quantity": qty,
-                "date": "2026-03-01",
+                "date": timezone.localdate().isoformat(),
             },
         )
 

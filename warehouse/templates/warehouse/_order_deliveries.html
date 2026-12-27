@@ -22,7 +22,8 @@
                         {{ d.received_at|date:"d.m.Y H:i" }}, {% firstof d.received_by.get_full_name d.received_by.username "—" %}
                     </div>
                     {% for row in d.rows %}
-                    <div class="small">{{ row.material.name }}: <span class="fw-bold text-nowrap">{{ row.quantity|qty }} {{ row.material.unit }}</span></div>
+                    <div class="small">{{ row.material.name }}: <span class="fw-bold text-nowrap">{{ row.quantity|qty }} {{ row.material.unit }}</span>{% if user.is_staff %}
+                        <a href="{% url 'edit_transaction' row.id %}" class="ms-2 text-nowrap">Виправити</a>{% endif %}</div>
                     {% endfor %}
                 </div>
             </div>

@@ -9,6 +9,11 @@
         <a href="javascript:history.back()" class="text-decoration-none text-secondary">
             <i class="bi bi-arrow-left"></i> Назад
         </a>
+        {% if user.is_staff %}
+        <a href="{% url 'edit_transaction' trans.id %}" class="btn btn-sm btn-outline-primary float-end">
+            <i class="bi bi-pencil me-1"></i>Виправити або видалити
+        </a>
+        {% endif %}
     </div>
 
     <div class="card shadow-sm border-0">

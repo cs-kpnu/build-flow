@@ -13,7 +13,12 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
-from ..models import Transaction, Material, Order, OrderComment
+from ..models import Transaction, Material, Order, OrderComment, OrderItem
+
+
+def format_qty(value):
+    """Кількість для повідомлень: без зайвих нулів, з комою."""
+    return f"{value.normalize():f}".replace(".", ",")
 
 
 class InsufficientStockError(Exception):
@@ -27,12 +32,10 @@ class InsufficientStockError(Exception):
         self.requested_qty = requested_qty
         self.available_qty = available_qty
 
-        def fmt(value):
-            return f"{value.normalize():f}".replace(".", ",")
-
         self.message = (
             f"Недостатньо на складі «{warehouse.name}»: {material.name}. "
-            f"Потрібно {fmt(requested_qty)}, є {fmt(available_qty)} {material.unit}."
+            f"Потрібно {format_qty(requested_qty)}, є {format_qty(available_qty)} "
+            f"{material.unit}."
         )
         super().__init__(self.message)
 
@@ -440,8 +443,6 @@ def process_order_receipt(
             materials_to_update_price.add(item.material)
 
     # 1 UPDATE замість N UPDATE-ів
-    from warehouse.models import OrderItem
-
     OrderItem.objects.bulk_update(items_to_update, ["quantity_fact"])
 
     # 1 INSERT замість N INSERT-ів
@@ -578,7 +579,7 @@ def low_stock_materials():
 
 
 # ==============================================================================
-# КОШИК: видалення та відновлення транзакцій без порушення залишків
+# ВИПРАВЛЕННЯ, КОШИК І ВІДНОВЛЕННЯ операцій без порушення залишків і заявок
 # ==============================================================================
 
 
@@ -620,9 +621,11 @@ def _check_transfer_is_whole(txns):
 
 def _lock_related(txn, manager):
     """
-    Транзакція разом з парною половиною переміщення. Матеріали блокуємо і лише тоді
-    читаємо: паралельний запит міг уже щось видалити чи повернути.
+    Транзакція разом з парною половиною переміщення. Заявку й матеріали блокуємо (у тому
+    ж порядку, що й прийом) і лише тоді читаємо: паралельний запит міг уже щось змінити.
     """
+    if txn.order_id:
+        list(Order.all_objects.select_for_update().filter(pk=txn.order_id))
     if txn.transfer_group_id:
         related = manager.filter(transfer_group_id=txn.transfer_group_id)
     else:
@@ -651,11 +654,169 @@ def _balance_delta(txns, sign):
     return changes
 
 
+def _is_fully_received(items):
+    return bool(items) and all(item.quantity_remaining <= 0 for item in items)
+
+
+def _set_order_status(order, status, user):
+    if order.status != status:
+        order.status = status
+        order._actor = user
+        order.save(update_fields=["status", "updated_at"])
+
+
+def close_if_fully_received(order, user):
+    """Після зменшення плану чекати може бути вже нічого: тоді заявка закривається."""
+    items = list(order.items.all())
+    if _is_fully_received(items) and any(i.quantity_fact for i in items):
+        _set_order_status(order, "completed", user)
+
+
+def _spread_received(items, delta):
+    """
+    Змінює прийняту кількість позицій одного матеріалу на delta. Він може стояти в заявці
+    двічі, а транзакція не посилається на позицію: зайве знімаємо спершу там, де прийнято
+    понад план, а додаємо спершу туди, де ще чекають.
+    """
+    if delta < 0:
+        for floor in ("quantity", None):
+            for item in reversed(items):
+                keep = getattr(item, floor) if floor else 0
+                cut = min(max(item.quantity_fact - keep, 0), -delta)
+                item.quantity_fact -= cut
+                delta += cut
+    else:
+        for item in items:
+            add = min(item.quantity_remaining, delta)
+            item.quantity_fact += add
+            delta -= add
+        items[-1].quantity_fact += delta
+
+
+def _sync_order_with_receipts(txns, user, note):
+    """
+    Прийняте в заявці завжди дорівнює її приходам, тож після виправлення, видалення чи
+    повернення приходу перераховуємо позиції й статус. note потрапляє в історію заявки,
+    щоб прораб бачив, що змінилося.
+    """
+    receipts = [t for t in txns if t.order_id and t.transaction_type == "IN"]
+    if not receipts:
+        return
+    order = Order.all_objects.get(pk=receipts[0].order_id)
+    items = list(order.items.order_by("pk"))
+    was_full = _is_fully_received(items)
+
+    for material_id in {t.material_id for t in receipts}:
+        same = [i for i in items if i.material_id == material_id]
+        if not same:
+            continue
+        received = Transaction.objects.filter(
+            order=order, material_id=material_id, transaction_type="IN"
+        ).aggregate(s=Sum("quantity"))["s"] or Decimal("0.000")
+        _spread_received(same, received - sum(i.quantity_fact for i in same))
+    OrderItem.objects.bulk_update(items, ["quantity_fact"])
+
+    is_full = _is_fully_received(items)
+    any_received = any(i.quantity_fact for i in items)
+    if order.status == "completed":
+        # Заявку, закриту з прапорцем «решти не буде», знову не відкриваємо
+        if not any_received or (was_full and not is_full):
+            _set_order_status(order, "transit", user)
+    elif any_received and (is_full or order.status == "rejected"):
+        _set_order_status(order, "completed", user)
+
+    if user:
+        rows = "; ".join(
+            f"{t.material.name}, {format_qty(t.quantity)} {t.material.unit}"
+            for t in receipts
+        )
+        OrderComment.objects.create(
+            order=order, author=user, text=note.format(rows=rows)
+        )
+
+
+def _transfer_pair(txn, related):
+    """
+    Друга половина переміщення того самого матеріалу. В одному прийомі переміщення може
+    бути кілька матеріалів, а половини одного рядка записані поруч.
+    """
+    halves = [
+        t
+        for t in related
+        if t.material_id == txn.material_id
+        and t.transaction_type != txn.transaction_type
+        and t.quantity == txn.quantity
+    ]
+    if not halves:
+        raise BrokenTransferError(
+            "Другу половину цього переміщення не знайдено, змінити його не можна."
+        )
+    return min(halves, key=lambda t: abs(t.pk - txn.pk))
+
+
 @transaction.atomic
-def soft_delete_transaction(txn):
+def correct_transaction(txn, user, quantity, date, reason=""):
+    """
+    Виправляє кількість і дату вже проведеної операції. У переміщення змінюються обидві
+    половини, у приходу по заявці — прийняте в ній. Якщо товар уже витрачено і залишок
+    став би від'ємним, піднімає InsufficientStockError.
+    Повертає зміни для журналу аудиту (порожньо, якщо нічого не змінилося).
+    """
+    related = _lock_related(txn, Transaction.objects)
+    current = next((t for t in related if t.pk == txn.pk), None)
+    if current is None:
+        raise ValueError("Цю операцію вже видалено.")
+
+    quantity = to_decimal(quantity, places=3)
+    if quantity <= 0:
+        raise InvalidQuantityError("Кількість має бути більшою за нуль.")
+
+    old_quantity, old_date = current.quantity, current.date
+    changes = {}
+    if quantity != old_quantity:
+        changes["quantity"] = {
+            "old": format_qty(old_quantity),
+            "new": format_qty(quantity),
+            "label": "Кількість",
+        }
+    if date != old_date:
+        changes["date"] = {
+            "old": old_date.strftime("%d.%m.%Y"),
+            "new": date.strftime("%d.%m.%Y"),
+            "label": "Дата операції",
+        }
+    if not changes:
+        return changes
+
+    txns = [current]
+    if current.transfer_group_id:
+        txns.append(_transfer_pair(current, related))
+
+    before = _balance_delta(txns, -1)
+    for t in txns:
+        t.quantity = quantity
+        t.date = date
+    after = _balance_delta(txns, +1)
+    _check_balance_after({key: before[key] + after[key] for key in before})
+    for t in txns:
+        t.save(update_fields=["quantity", "date"])
+
+    if "quantity" in changes:
+        _refresh_avg_prices(txns)
+        note = f"✏️ Прийом виправлено: {{rows}} (було {changes['quantity']['old']})."
+        if reason:
+            # Дужки в тексті користувача не мають зламати форматування
+            note += " Причина: " + reason.replace("{", "{{").replace("}", "}}")
+        _sync_order_with_receipts(txns, user, note)
+    return changes
+
+
+@transaction.atomic
+def soft_delete_transaction(txn, user=None):
     """
     Переносить транзакцію в кошик. Переміщення переноситься цілком (обидві половини),
     а прихід, який уже витрачено, видалити не можна: залишок став би від'ємним.
+    Прихід по заявці знімається і з неї, тож товар можна прийняти знову.
     Повертає список перенесених транзакцій.
     """
     txns = _lock_related(txn, Transaction.objects)
@@ -663,14 +824,15 @@ def soft_delete_transaction(txn):
     for t in txns:
         t.delete()
     _refresh_avg_prices(txns)
+    _sync_order_with_receipts(txns, user, "🗑️ Прийом скасовано: {rows}.")
     return txns
 
 
 @transaction.atomic
-def restore_transaction(txn):
+def restore_transaction(txn, user=None):
     """
     Повертає транзакцію з кошика (переміщення — цілком). Списання не повертається,
-    якщо на складі вже немає стільки товару.
+    якщо на складі вже немає стільки товару. Прихід по заявці знову рахується в ній.
     """
     related = _lock_related(txn, Transaction.all_objects)
     _check_transfer_is_whole(related)
@@ -679,6 +841,7 @@ def restore_transaction(txn):
     for t in txns:
         t.restore()
     _refresh_avg_prices(txns)
+    _sync_order_with_receipts(txns, user, "↩️ Прийом повернуто з кошика: {rows}.")
     return txns
 
 

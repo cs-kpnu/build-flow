@@ -120,7 +120,7 @@ class TransactionAdmin(admin.ModelAdmin):
             if txn is None:  # друга половина вже видаленого переміщення
                 continue
             try:
-                inventory.soft_delete_transaction(txn)
+                inventory.soft_delete_transaction(txn, request.user)
             except inventory.InsufficientStockError as e:
                 self.message_user(
                     request,
