@@ -106,7 +106,7 @@ class TransactionAdmin(admin.ModelAdmin):
         "created_by",
     )
     list_filter = ("transaction_type", "warehouse", "date")
-    search_fields = ("material__name", "description")
+    search_fields = ("material__name", "description", "waybill_number")
     date_hierarchy = "date"
 
     # Видалення йде тим самим шляхом, що й на сайті: у кошик, з перевіркою залишку

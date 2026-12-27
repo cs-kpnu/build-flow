@@ -454,6 +454,14 @@ def confirm_receipt(request, pk):
     if request.method == "POST":
         proof_photo = request.FILES.get("proof_photo")
         comment = request.POST.get("comment", "")
+        waybill_number = request.POST.get("waybill_number", "").strip()
+
+        max_length = Transaction._meta.get_field("waybill_number").max_length
+        if len(waybill_number) > max_length:
+            messages.error(
+                request, f"Номер ТТН задовгий: можна до {max_length} символів."
+            )
+            return _render_receipt_form(request, order)
 
         # Фото ТТН перевіряємо так само, як у формах: розмір, розширення і що це справді зображення.
         # Без цього через прийом можна було завантажити довільний файл (наприклад .html) у media.
@@ -468,7 +476,12 @@ def confirm_receipt(request, pk):
             expected = _parse_receipt_state(request.POST)
             if request.POST.get("refuse_delivery"):
                 inventory.refuse_order_delivery(
-                    order, request.user, proof_photo, comment, expected
+                    order,
+                    request.user,
+                    proof_photo,
+                    comment,
+                    expected,
+                    waybill_number=waybill_number,
                 )
                 order.refresh_from_db()
                 log_audit(
@@ -490,6 +503,7 @@ def confirm_receipt(request, pk):
                     comment,
                     close_order=bool(request.POST.get("close_order")),
                     expected_received=expected,
+                    waybill_number=waybill_number,
                 )
                 order.refresh_from_db()
                 log_audit(
@@ -547,6 +561,7 @@ def _render_receipt_form(request, order):
             "received_before": str(received),
             "partly_received": received > 0,
             "comment": post.get("comment", ""),
+            "waybill_number": post.get("waybill_number", ""),
             "close_order": bool(post.get("close_order")),
             "refuse_delivery": bool(post.get("refuse_delivery")),
         },

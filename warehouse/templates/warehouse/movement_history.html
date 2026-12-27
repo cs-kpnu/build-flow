@@ -108,6 +108,9 @@
                             {% else %}
                                 <span class="text-muted small">{{ row.description|default:"-"|truncatechars:50 }}</span>
                             {% endif %}
+                            {% if row.waybill_number %}
+                                <div class="small">ТТН № {{ row.waybill_number }}</div>
+                            {% endif %}
                         </td>
                     </tr>
                     {% empty %}

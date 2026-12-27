@@ -451,6 +451,8 @@ class Transaction(SoftDeleteMixin, models.Model):
         blank=True,
         verbose_name="Фото підтвердження",
     )
+    # Документ, з яким приїхала поставка. У кожної частини поставки він свій
+    waybill_number = models.CharField("Номер ТТН", max_length=50, blank=True)
 
     class Meta:
         verbose_name = "Транзакція"

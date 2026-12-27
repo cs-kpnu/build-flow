@@ -169,9 +169,16 @@
             </div>
         </div>
 
-        <!-- Фото підтвердження -->
+        <!-- Документ поставки: номер і фото -->
         <div class="card mb-4">
             <div class="card-body">
+                <div class="mb-4">
+                    <label class="form-label fw-bold text-label" for="waybillNumber">Номер ТТН або накладної</label>
+                    <input type="text" name="waybill_number" id="waybillNumber" class="form-control form-control-lg"
+                           maxlength="50" autocomplete="off" value="{{ waybill_number }}">
+                    <div class="small text-label mt-1">Якщо документа немає, залиште порожнім.</div>
+                </div>
+
                 <label class="form-label fw-bold text-label mb-3">📸 Фото накладної або товару</label>
                 
                 <label class="btn-camera" id="cameraLabel">
@@ -191,7 +198,7 @@
             <div class="card-body">
                 <div class="mb-3">
                     <label class="form-label text-label">Коментар (опціонально)</label>
-                    <textarea name="comment" class="form-control" rows="2" placeholder="Номер накладної, зауваження...">{{ comment }}</textarea>
+                    <textarea name="comment" class="form-control" rows="2" placeholder="Зауваження до поставки...">{{ comment }}</textarea>
                 </div>
 
                 <div id="block-close" class="form-check form-switch mb-3" style="display: none;">

@@ -126,6 +126,7 @@ def _render_order_detail(request, order, comment_form=None, entered=None):
     context = {
         "order": order,
         "items": items,
+        "deliveries": inventory.order_deliveries(order),
         "prices_editable": prices_editable,
         "price_rows": _price_rows(items, entered) if prices_editable else [],
         "has_unpriced_receipt": purchasing.receipts_without_price()
