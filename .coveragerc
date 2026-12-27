@@ -4,7 +4,6 @@ omit =
     */migrations/*
     */tests/*
     warehouse/management/commands/seed_data.py
-    warehouse/management/commands/populate_db.py
     construction_crm/asgi.py
     construction_crm/wsgi.py
 

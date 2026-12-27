@@ -905,8 +905,3 @@ def suppliers_rating(request):
         "warehouse/suppliers_rating.html",
         {"report_data": report_data, "date_from": date_from, "date_to": date_to},
     )
-
-
-# Aliases for compatibility with warehouse/urls.py
-stock_balance_view = stock_balance_report
-export_stock_report = stock_balance_report

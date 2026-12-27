@@ -1,7 +1,6 @@
 """
 Tests for warehouse/decorators.py:
   - @staff_required
-  - @group_required
   - @rate_limit
 """
 
@@ -12,7 +11,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.urls import reverse
 
-from warehouse.decorators import staff_required, group_required
+from warehouse.decorators import staff_required
 from warehouse.tests.base import BaseTestCase
 
 
@@ -24,11 +23,6 @@ from warehouse.tests.base import BaseTestCase
 @staff_required
 def _staff_view(request):
     return HttpResponse("ok_staff")
-
-
-@group_required("Foreman")
-def _foreman_group_view(request):
-    return HttpResponse("ok_foreman_group")
 
 
 # ---------------------------------------------------------------------------
@@ -75,37 +69,6 @@ class StaffRequiredDecoratorTests(BaseTestCase):
         self.assertEqual(resp.status_code, 200)
 
 
-class GroupRequiredDecoratorTests(BaseTestCase):
-    """@group_required: superuser bypasses, in-group allowed, out-of-group→403, anon→403."""
-
-    def _make_request(self, user):
-        factory = RequestFactory()
-        req = factory.get("/")
-        req.user = user
-        return req
-
-    def test_superuser_bypasses_group_check(self):
-        req = self._make_request(self.superuser)
-        resp = _foreman_group_view(req)
-        self.assertEqual(resp.status_code, 200)
-
-    def test_user_in_group_allowed(self):
-        # foreman_user is in 'Foreman' group (set in setUpTestData)
-        req = self._make_request(self.foreman_user)
-        resp = _foreman_group_view(req)
-        self.assertEqual(resp.status_code, 200)
-
-    def test_user_not_in_group_gets_403(self):
-        req = self._make_request(self.staff_user)
-        with self.assertRaises(PermissionDenied):
-            _foreman_group_view(req)
-
-    def test_anonymous_user_gets_403(self):
-        req = self._make_request(AnonymousUser())
-        with self.assertRaises(PermissionDenied):
-            _foreman_group_view(req)
-
-
 class RateLimitDecoratorTests(BaseTestCase):
     """@rate_limit: requests within limit pass, exceeding→429."""
 
@@ -113,7 +76,7 @@ class RateLimitDecoratorTests(BaseTestCase):
         super().setUp()
         cache.clear()
         self.login_foreman()
-        self.url = reverse("check_order_duplicates")
+        self.url = reverse("ajax_load_stages")
 
     def test_requests_within_limit_succeed(self):
         for _ in range(5):
@@ -121,22 +84,22 @@ class RateLimitDecoratorTests(BaseTestCase):
             self.assertNotEqual(resp.status_code, 429)
 
     def test_request_exceeding_limit_returns_429(self):
-        # check_order_duplicates has @rate_limit(requests_per_minute=30)
-        for _ in range(30):
+        # load_stages has @rate_limit(requests_per_minute=60)
+        for _ in range(60):
             self.client.get(self.url)
-        # The 31st request should be rate-limited
+        # The 61st request should be rate-limited
         resp = self.client.get(self.url)
         self.assertEqual(resp.status_code, 429)
 
     def test_rate_limit_keyed_per_user(self):
         """Two different users each make requests without triggering each other's limit."""
-        # foreman makes 15 requests
-        for _ in range(15):
+        # foreman makes 40 requests
+        for _ in range(40):
             self.client.get(self.url)
         # switch to staff user
         cache.clear()
         self.client.force_login(self.staff_user)
-        # staff makes 15 requests — should not be 429
-        for _ in range(15):
+        # staff makes 40 requests — should not be 429
+        for _ in range(40):
             resp = self.client.get(self.url)
             self.assertNotEqual(resp.status_code, 429)

@@ -63,7 +63,7 @@ def warehouse_detail(request, pk):
             # Визначення статусу (критичний залишок чи ні)
             status = "ok"
             # Перевіряємо, чи є мін. ліміт і чи поточна кількість менша/рівна йому
-            limit = getattr(mat, "min_limit", None) or getattr(mat, "min_stock", None)
+            limit = mat.min_limit
 
             if limit and qty <= limit:
                 status = "critical"

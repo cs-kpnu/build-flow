@@ -75,30 +75,6 @@ def invalidate_warehouse_cache(user_pk=None):
     cache.delete(_KEY_WH_ALL)
     if user_pk is not None:
         cache.delete(_KEY_WH_USER.format(pk=user_pk))
-    else:
-        # При структурній зміні (новий/видалений склад) скидаємо всі per-user кеші.
-        # cache.delete_many не підтримує wildcard у LocMemCache/Redis без scan,
-        # тому використовуємо cache version bump через окремий sentinel-ключ.
-        _bump_wh_version()
-
-
-_KEY_WH_VERSION = "wh_cache_version"
-
-
-def _bump_wh_version():
-    """Змінює версію кешу складів — усі per-user ключі стають stale."""
-    try:
-        cache.incr(_KEY_WH_VERSION)
-    except ValueError:
-        cache.set(_KEY_WH_VERSION, 1, None)  # без TTL — живе вічно
-
-
-def get_wh_cache_version():
-    v = cache.get(_KEY_WH_VERSION)
-    if v is None:
-        cache.set(_KEY_WH_VERSION, 1, None)
-        return 1
-    return v
 
 
 # --------------------------------------------------------------------------- #

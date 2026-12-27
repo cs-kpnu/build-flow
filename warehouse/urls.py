@@ -30,26 +30,12 @@ urlpatterns = [
     # ==============================================================================
     # AJAX API (ДЛЯ JS)
     # ==============================================================================
-    path(
-        "ajax/check_duplicates/",
-        orders.check_order_duplicates,
-        name="check_order_duplicates",
-    ),
     path("ajax/load-stages/", general.load_stages, name="ajax_load_stages"),
-    # (A) Ajax Warehouse Stock: Legacy path (query param ?warehouse_id=...)
-    path(
-        "ajax/warehouse-stock/",
-        ajax_warehouse_stock,
-        name="ajax_warehouse_stock_legacy",
-    ),
-    # (A) Ajax Warehouse Stock: Canonical REST path (/ajax/warehouse/123/stock/)
     path(
         "ajax/warehouse/<int:warehouse_id>/stock/",
         ajax_warehouse_stock,
         name="ajax_warehouse_stock",
     ),
-    # (A) Ajax Warehouse Stock: Canonical no-arg path (query param variant)
-    path("ajax/warehouse/stock/", ajax_warehouse_stock, name="ajax_warehouse_stock_qs"),
     # AJAX API для матеріалів
     path("ajax/materials/", ajax_materials, name="ajax_materials"),
     # ==============================================================================
@@ -69,11 +55,6 @@ urlpatterns = [
     path("order/<int:pk>/edit/", orders.edit_order, name="edit_order"),
     path("order/<int:pk>/delete/", orders.delete_order, name="delete_order"),
     # Обробка заявки (погодження/відхилення)
-    path(
-        "manager/order/<int:pk>/process/",
-        manager.manager_process_order,
-        name="manager_process_order",
-    ),
     path(
         "manager/order/<int:pk>/approve/", manager.order_approve, name="order_approve"
     ),
@@ -158,12 +139,9 @@ urlpatterns = [
     path("reports/", reports.reports_dashboard, name="reports_dashboard"),
     path(
         "reports/stock/balance/",
-        reports.stock_balance_view,
+        reports.stock_balance_report,
         name="stock_balance_report",
-    ),  # Alias
-    path(
-        "reports/stock/excel/", reports.export_stock_report, name="export_stock_report"
-    ),  # Alias
+    ),
     path("reports/period/", reports.period_report, name="period_report"),
     path("reports/writeoffs/", reports.writeoff_report, name="writeoff_report"),
     # Фінанси та Планування
@@ -199,9 +177,6 @@ urlpatterns = [
         "profile/switch-wh/<int:pk>/",
         general.switch_active_warehouse,
         name="switch_active_warehouse",
-    ),
-    path(
-        "profile/change-password/", general.change_password_view, name="change_password"
     ),
     # Друк
     path("order/<int:pk>/print/", orders.print_order_pdf, name="print_order_pdf"),

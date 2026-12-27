@@ -296,8 +296,6 @@ class AjaxWarehouseStockTests(TestCase):
         self.url_forbidden = reverse(
             "ajax_warehouse_stock", args=[self.wh_forbidden.id]
         )
-        # Legacy: ajax/warehouse-stock/
-        self.url_legacy = reverse("ajax_warehouse_stock_legacy")
 
     def test_auth_required_canonical(self):
         """1) Неавтентифікований запит на canonical URL має редіректити (302)."""
@@ -348,21 +346,8 @@ class AjaxWarehouseStockTests(TestCase):
         self.assertEqual(items[0]["name"], "Alpha Block")
         self.assertEqual(items[1]["name"], "Zebra Cement")
 
-    def test_missing_warehouse_id_legacy(self):
-        """6) Legacy URL без параметра warehouse_id -> 400."""
-        self.client.force_login(self.user)
-        response = self.client.get(self.url_legacy)
-        self.assertEqual(response.status_code, 400)
-
-    def test_invalid_warehouse_id_legacy(self):
-        """7) Legacy URL з некоректним warehouse_id -> 404."""
-        self.client.force_login(self.user)
-        response = self.client.get(self.url_legacy, {"warehouse_id": "abc"})
-        # View повертає 404 для невалідного ID у try-except блоці
-        self.assertEqual(response.status_code, 404)
-
     def test_nonexistent_warehouse_id_canonical(self):
-        """8) Canonical URL з неіснуючим warehouse_id -> 404."""
+        """6) Canonical URL з неіснуючим warehouse_id -> 404."""
         self.client.force_login(self.user)
         url_404 = reverse("ajax_warehouse_stock", args=[99999])
         response = self.client.get(url_404)

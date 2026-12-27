@@ -9,7 +9,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 import datetime
 from decimal import Decimal, InvalidOperation
-from django.http import JsonResponse, HttpResponse
+from django.http import HttpResponse
 import logging
 
 logger = logging.getLogger("warehouse")
@@ -33,7 +33,7 @@ from .utils import (
     compute_order_diff,
     restrict_warehouses_qs,
 )
-from ..decorators import rate_limit, staff_required, logistics_access_required
+from ..decorators import staff_required, logistics_access_required
 from ..roles import can_ship
 
 # ==============================================================================
@@ -358,13 +358,17 @@ def mark_order_shipped(request, pk):
             )
             return redirect("logistics_monitor")
 
-        # Тут можна обробити дані водія/авто з форми
-        driver_phone = request.POST.get("driver_phone")
-        vehicle_number = request.POST.get("vehicle_number")
-
-        # Можна зберегти це в примітку
-        note_add = f"\n[Логістика] Водій: {driver_phone}, Авто: {vehicle_number}"
-        order.note += note_add
+        # Телефон водія й номер авто дописуємо в примітку, її бачить прораб
+        details = [
+            f"{label}: {value}"
+            for label, value in (
+                ("телефон водія", request.POST.get("driver_phone", "").strip()),
+                ("авто", request.POST.get("vehicle_number", "").strip()),
+            )
+            if value
+        ]
+        if details:
+            order.note = f"{order.note}\n[Логістика] {', '.join(details)}".strip()
 
         old_status = order.get_status_display()
         order.status = "transit"
@@ -552,45 +556,6 @@ def _render_receipt_form(request, order):
 # ==============================================================================
 # AJAX & UTILS
 # ==============================================================================
-
-
-@login_required
-@rate_limit(requests_per_minute=30, key_prefix="ajax_order_dup")
-def check_order_duplicates(request):
-    """
-    AJAX: Перевіряє, чи не створювали схожу заявку на цей склад недавно.
-    """
-    try:
-        wh_id = int(request.GET.get("warehouse", ""))
-    except (TypeError, ValueError):
-        return JsonResponse({"exists": False})
-    # Не показуємо заявки складів, до яких користувач не має доступу
-    if not check_access(request.user, wh_id):
-        return JsonResponse({"exists": False})
-
-    # Шукаємо заявки за останні 3 дні
-    three_days_ago = timezone.now() - timezone.timedelta(days=3)
-    recent_orders = (
-        Order.objects.filter(warehouse_id=wh_id, created_at__gte=three_days_ago)
-        .exclude(status__in=["completed", "rejected", "draft"])
-        .prefetch_related("items__material")
-        .order_by("-created_at")
-    )
-
-    if recent_orders.exists():
-        data = []
-        for o in recent_orders:
-            items_str = ", ".join([i.material.name for i in o.items.all()[:3]])
-            data.append(
-                {
-                    "id": o.id,
-                    "date": o.created_at.strftime("%d.%m %H:%M"),
-                    "items": items_str,
-                }
-            )
-        return JsonResponse({"exists": True, "orders": data})
-
-    return JsonResponse({"exists": False})
 
 
 @login_required

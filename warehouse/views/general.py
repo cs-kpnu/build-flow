@@ -2,8 +2,6 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse, HttpResponse
-from django.contrib.auth import update_session_auth_hash
-from django.contrib.auth.forms import PasswordChangeForm
 from django.views.decorators.http import require_GET
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -52,8 +50,6 @@ def index(request):
 
     # --- ЛОГІКА ДЛЯ ПРОРАБА (Non-Staff) ---
     if not request.user.is_staff:
-        context["role"] = "foreman"
-
         # Перевіряємо, чи вибрано активний склад в сесії
         active_wh_id = request.session.get("active_warehouse_id")
         active_wh = None
@@ -113,7 +109,6 @@ def index(request):
 
     # --- ЛОГІКА ДЛЯ МЕНЕДЖЕРА/АДМІНА (Staff) ---
     else:
-        context["role"] = "manager"
         # Менеджери мають свій дашборд
         return redirect("manager_dashboard")
 
@@ -154,26 +149,6 @@ def profile_view(request):
         "active_wh_id": request.session.get("active_warehouse_id"),
     }
     return render(request, "warehouse/profile.html", context)
-
-
-@login_required
-def change_password_view(request):
-    """
-    Зміна пароля.
-    """
-    if request.method == "POST":
-        form = PasswordChangeForm(request.user, request.POST)
-        if form.is_valid():
-            user = form.save()
-            update_session_auth_hash(request, user)  # Щоб не розлогінило
-            messages.success(request, "Пароль успішно змінено!")
-            return render(request, "warehouse/password_change_done.html")
-        else:
-            messages.error(request, "Виправте помилки нижче.")
-    else:
-        form = PasswordChangeForm(request.user)
-
-    return render(request, "warehouse/password_change_form.html", {"form": form})
 
 
 # ==============================================================================
@@ -328,25 +303,6 @@ def load_stages(request):
             logger.debug(f"load_stages: некоректний warehouse_id {warehouse_id!r}: {e}")
 
     return JsonResponse(stages, safe=False)
-
-
-@login_required
-@require_GET
-@rate_limit(requests_per_minute=120, key_prefix="ajax_mat_general")
-def ajax_materials(request):
-    """
-    API: Пошук матеріалів для TomSelect (Autocomplete).
-    URL: /ajax/materials/?q=query
-    """
-    query = request.GET.get("q", "")
-    materials = Material.objects.all().order_by("name")
-
-    if query:
-        materials = materials.filter(name__icontains=query)
-
-    # Повертаємо топ-50 результатів
-    results = list(materials.values("id", "name")[:50])
-    return JsonResponse(results, safe=False)
 
 
 # ==============================================================================

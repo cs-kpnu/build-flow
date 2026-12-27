@@ -7,7 +7,6 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from ..models import Order, OrderComment, Transaction, Warehouse
 
-# Імпортуємо форми. OrderFnItemFormSet тепер існує в forms.py (як аліас)
 from .utils import (
     check_access,
     get_user_warehouses,
@@ -95,10 +94,7 @@ def foreman_storage_view(request):
 
             # Безпечне отримання ціни та ліміту
             avg_price = material.current_avg_price or Decimal("0.00")
-            # Підтримка різних назв поля ліміту (min_limit або min_stock)
-            min_limit = getattr(material, "min_limit", 0) or getattr(
-                material, "min_stock", 0
-            )
+            min_limit = material.min_limit or 0
 
             # Розрахунок суми
             total_sum = (qty * avg_price).quantize(
@@ -221,7 +217,3 @@ def delivery_history_view(request):
     page_obj = paginator.get_page(request.GET.get("page"))
 
     return render(request, "warehouse/delivery_history.html", {"deliveries": page_obj})
-
-
-# Alias for compatibility with old urls (if any)
-foreman_storage = foreman_storage_view

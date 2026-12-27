@@ -1,11 +1,9 @@
 {% extends 'warehouse/base.html' %}
 {% load warehouse_math %}
 
-{% block html_theme %}{% if role == 'foreman' %}data-bs-theme="dark" data-fixed-theme{% else %}data-bs-theme="light"{% endif %}{% endblock %}
+{% block html_theme %}data-bs-theme="dark" data-fixed-theme{% endblock %}
 
-{% block title %}
-    {% if role == 'foreman' %}Кабінет Прораба{% else %}Дашборд{% endif %}
-{% endblock %}
+{% block title %}Кабінет прораба{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -24,7 +22,6 @@
         box-shadow: 0 12px 24px rgba(0,0,0,0.15);
     }
 
-    {% if role == 'foreman' %}
     /* === СТИЛІ ДЛЯ ПРОРАБА (MOBILE-FIRST DARK MODE) === */
     body {
         background-color: #121212 !important;
@@ -140,47 +137,6 @@
         border: 1px solid #333;
     }
 
-    {% else %}
-    /* === СТИЛІ ДЛЯ МЕНЕДЖЕРА (LIGHT MODE) === */
-    .kpi-card {
-        border: none;
-        border-radius: 16px;
-        overflow: hidden;
-        transition: transform 0.2s, box-shadow 0.2s;
-    }
-    .kpi-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 12px 24px rgba(0,0,0,0.12);
-    }
-    .warehouse-card {
-        border: none;
-        border-radius: 16px;
-        transition: all 0.2s;
-        overflow: hidden;
-    }
-    .warehouse-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 12px 24px rgba(0,0,0,0.12);
-        border-color: #0d6efd !important;
-    }
-    .warehouse-card .card-body {
-        position: relative;
-    }
-    .warehouse-card::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 4px;
-        height: 100%;
-        background: linear-gradient(180deg, #0d6efd 0%, #6610f2 100%);
-        opacity: 0;
-        transition: opacity 0.2s;
-    }
-    .warehouse-card:hover::before {
-        opacity: 1;
-    }
-    {% endif %}
 </style>
 {% endblock %}
 
@@ -192,17 +148,12 @@
         <div class="d-flex align-items-center">
             <div>
                 <h2 class="fw-bold mb-0 h3">
-                    {% if role == 'manager' %}
-                        💼 Панель Менеджера
-                    {% else %}
-                        👋 Привіт, {{ user.first_name|default:"Прораб" }}
-                    {% endif %}
+                    👋 Привіт, {{ user.first_name|default:"Прораб" }}
                 </h2>
                 <p class="text-muted small mb-0">{{ now|date:"l, d E" }}</p>
             </div>
         </div>
         
-        {% if role == 'foreman' %}
         {% if warehouses|length > 1 %}
         <div class="dropdown">
             <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 dropdown-toggle text-white" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -222,14 +173,8 @@
             <i class="bi bi-geo-alt-fill text-warning me-1"></i>{{ active_warehouse.name }}
         </span>
         {% endif %}
-        {% else %}
-        <a href="{% url 'manager_dashboard' %}" class="btn btn-primary shadow-sm">
-            <i class="bi bi-speedometer2 me-2"></i> Детальний дашборд
-        </a>
-        {% endif %}
     </div>
 
-    {% if role == 'foreman' %}
     <!-- ==================== МОДАЛЬНЕ ВІКНО QR СКАНЕРА ==================== -->
     <div class="modal fade" id="qrScannerModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -379,168 +324,13 @@
         </div>
     </div>
 
-    <!-- Chart Data (Hidden) -->
-    {% if chart_labels %}
-    {{ chart_labels|json_script:"chart-labels-json" }}
-    {{ chart_data|json_script:"chart-data-json" }}
-    {% endif %}
-
-    {% else %}
-    <!-- ==================== ІНТЕРФЕЙС МЕНЕДЖЕРА (STANDARD) ==================== -->
-
-    <div class="row g-4 mb-4">
-        <!-- KPI Cards -->
-        <div class="col-md-4">
-            <div class="card kpi-card shadow-sm h-100 border-0 position-relative overflow-hidden">
-                <div class="card-body">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <div class="text-uppercase text-muted small fw-bold mb-2">Нові заявки</div>
-                            <h2 class="mb-0 fw-bold text-primary display-6">{{ new_orders_count|default:"0" }}</h2>
-                            <small class="text-muted">Потребують обробки</small>
-                        </div>
-                        <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-3">
-                            <i class="bi bi-file-earmark-plus fs-2"></i>
-                        </div>
-                    </div>
-                    <div class="position-absolute bottom-0 start-0 w-100" style="height: 4px; background: linear-gradient(90deg, #0d6efd 0%, #6610f2 100%);"></div>
-                </div>
-                <a href="{% url 'manager_dashboard' %}?status=new" class="stretched-link"></a>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card kpi-card shadow-sm h-100 border-0 position-relative overflow-hidden">
-                <div class="card-body">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <div class="text-uppercase text-muted small fw-bold mb-2">В дорозі</div>
-                            <h2 class="mb-0 fw-bold text-warning display-6">{{ transit_orders_count|default:"0" }}</h2>
-                            <small class="text-muted">Очікують доставки</small>
-                        </div>
-                        <div class="bg-warning bg-opacity-10 text-warning rounded-3 p-3">
-                            <i class="bi bi-truck fs-2"></i>
-                        </div>
-                    </div>
-                    <div class="position-absolute bottom-0 start-0 w-100" style="height: 4px; background: linear-gradient(90deg, #ffc107 0%, #fd7e14 100%);"></div>
-                </div>
-                <a href="{% url 'logistics_dashboard' %}" class="stretched-link"></a>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card kpi-card shadow-sm h-100 border-0 position-relative overflow-hidden">
-                <div class="card-body">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <div class="text-uppercase text-muted small fw-bold mb-2">Аналітика</div>
-                            <h2 class="mb-0 fw-bold text-success display-6">Звіти</h2>
-                            <small class="text-muted">Переглянути дані</small>
-                        </div>
-                        <div class="bg-success bg-opacity-10 text-success rounded-3 p-3">
-                            <i class="bi bi-graph-up-arrow fs-2"></i>
-                        </div>
-                    </div>
-                    <div class="position-absolute bottom-0 start-0 w-100" style="height: 4px; background: linear-gradient(90deg, #198754 0%, #20c997 100%);"></div>
-                </div>
-                <a href="{% url 'reports_dashboard' %}" class="stretched-link"></a>
-            </div>
-        </div>
-    </div>
-
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5 class="mb-0 fw-bold text-body">
-            <i class="bi bi-building me-2 text-primary"></i>Об'єкти будівництва
-        </h5>
-        <a href="{% url 'objects_comparison' %}" class="btn btn-sm btn-outline-primary">
-            <i class="bi bi-bar-chart-steps me-1"></i>Порівняти
-        </a>
-    </div>
-
-    {% if not warehouses %}
-        <div class="alert alert-info shadow-sm border-0 rounded-3">
-            <div class="d-flex align-items-center">
-                <i class="bi bi-info-circle-fill fs-4 me-3"></i>
-                <div>
-                    <strong>Об'єкти відсутні</strong>
-                    <div class="small">Ви поки що не закріплені за жодним складом або об'єктом.</div>
-                </div>
-            </div>
-        </div>
-    {% else %}
-        <div class="row g-4">
-            {% for wh in warehouses %}
-            <div class="col-md-6 col-lg-4">
-                <a href="{% url 'warehouse_detail' wh.pk %}" class="text-decoration-none">
-                    <div class="card warehouse-card h-100 shadow-sm border">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start mb-3">
-                                <div>
-                                    <h5 class="card-title fw-bold text-body mb-1">{{ wh.name }}</h5>
-                                    <p class="card-text text-muted small mb-0">
-                                        <i class="bi bi-geo-alt me-1"></i>{{ wh.address|default:"Адреса не вказана" }}
-                                    </p>
-                                </div>
-                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-3 py-2">
-                                    {{ wh.budget_limit|floatformat:0 }} ₴
-                                </span>
-                            </div>
-                            <div class="d-flex align-items-center pt-3 border-top">
-                                <div class="rounded-circle bg-gradient text-white d-flex align-items-center justify-content-center me-2" style="width: 36px; height: 36px; font-size: 14px; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);">
-                                    {% if wh.responsible_user %}
-                                        {{ wh.responsible_user.username|slice:":1"|upper }}
-                                    {% else %}
-                                        <i class="bi bi-person"></i>
-                                    {% endif %}
-                                </div>
-                                <div class="small">
-                                    <span class="text-muted d-block" style="font-size: 0.7rem; line-height: 1;">Відповідальний</span>
-                                    <span class="fw-bold text-body">
-                                        {{ wh.responsible_user.get_full_name|default:"Не призначено" }}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            </div>
-            {% endfor %}
-        </div>
-    {% endif %}
-
-    {% endif %}
 </div>
 
-{% if role == 'foreman' %}
 <!-- Підключення бібліотеки QR-сканера -->
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" type="text/javascript"></script>
 
 <script>
     document.addEventListener("DOMContentLoaded", function() {
-        // --- CHARTS ---
-        const ctx = document.getElementById('warehouseChart');
-        if (ctx) {
-            let chartData = [], chartLabels = [];
-            try {
-                chartData = JSON.parse(document.getElementById('chart-data-json').textContent);
-                chartLabels = JSON.parse(document.getElementById('chart-labels-json').textContent);
-            } catch (e) { console.error("Error parsing chart data", e); }
-
-            if (chartData.length > 0) {
-                new Chart(ctx, {
-                    type: 'doughnut',
-                    data: {
-                        labels: chartLabels,
-                        datasets: [{
-                            label: 'Вартість (грн)',
-                            data: chartData,
-                            backgroundColor: ['#f59e0b', '#3b82f6', '#ef4444', '#10b981', '#8b5cf6'],
-                            borderWidth: 0
-                        }]
-                    },
-                    options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } }
-                });
-            }
-        }
-
         // --- QR SCANNER LOGIC ---
         const scanBtn = document.getElementById('startScanBtn');
         const modalEl = document.getElementById('qrScannerModal');
@@ -577,5 +367,4 @@
         }
     });
 </script>
-{% endif %}
 {% endblock %}

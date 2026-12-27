@@ -309,9 +309,6 @@ OrderItemFormSet = inlineformset_factory(
     Order, OrderItem, form=OrderItemForm, extra=1, can_delete=True
 )
 
-# Alias for backward compatibility (для manager.py, foreman.py та інших старих імпортів)
-OrderFnItemFormSet = OrderItemFormSet
-
 
 class OrderCommentForm(forms.ModelForm):
     """Форма додавання коментаря до заявки"""
