@@ -1,5 +1,6 @@
 {% extends 'warehouse/base.html' %}
 {% load warehouse_math %}
+{% load static %}
 
 {% block html_theme %}data-bs-theme="dark" data-fixed-theme{% endblock %}
 
@@ -327,7 +328,7 @@
 </div>
 
 <!-- Підключення бібліотеки QR-сканера -->
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" type="text/javascript"></script>
+<script src="{% static 'vendor/html5-qrcode/html5-qrcode.min.js' %}" type="text/javascript"></script>
 
 <script>
     document.addEventListener("DOMContentLoaded", function() {

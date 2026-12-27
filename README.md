@@ -300,7 +300,7 @@ warehouse/                     # Основний застосунок
 │   ├── cleanup_transactions.py# Очищення кошика транзакцій
 │   ├── recalculate_prices.py  # Перерахунок середніх цін
 │   └── backup.py              # Резервні копії
-└── templates/                 # 44 HTML-шаблони (Bootstrap 5)
+└── templates/                 # HTML-шаблони (Bootstrap 5)
 ```
 
 ### Потік заявки
@@ -653,7 +653,7 @@ ruff check . && ruff format .
 | CSRF | Увімкнено, `CSRF_TRUSTED_ORIGINS` обов'язковий у production |
 | XSS | Django template auto-escaping + Excel formula injection sanitization |
 | SQL Injection | Тільки ORM, без raw queries |
-| Content Security Policy | `CSPMiddleware` з allowlist CDN; `DJANGO_CSP_REPORT_ONLY` для дебагу |
+| Content Security Policy | `CSPMiddleware` без сторонніх джерел: бібліотеки лежать у `static/vendor`; `DJANGO_CSP_REPORT_ONLY` для дебагу |
 | Rate Limiting (login) | 10 спроб / 5 хв на IP, повертає HTTP 429 |
 | Rate Limiting (AJAX) | 30–120 req/хв на ендпоінтах (`@rate_limit`) |
 | Referential Integrity | `on_delete=PROTECT` на критичних FK (Material, Warehouse у транзакціях) |
