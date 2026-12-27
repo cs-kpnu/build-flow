@@ -224,6 +224,8 @@
                             </div>
                         </div>
                         
+                        {% for error in form.request_photo.errors %}<div class="text-danger mt-2">{{ error }}</div>{% endfor %}
+
                         <!-- Для існуючого фото при редагуванні (якщо є) -->
                         {% if form.instance.request_photo %}
                             <div class="mt-2 small text-muted">

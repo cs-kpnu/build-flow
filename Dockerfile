@@ -16,11 +16,12 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
 
-# Статику збираємо під час збірки образу. Ключ тут лише для цієї команди,
-# справжній DJANGO_SECRET_KEY передається під час запуску контейнера.
+# Статику збираємо під час збірки образу. Ключ і пароль тут лише для цієї команди
+# (до бази вона не звертається), справжні передаються під час запуску контейнера.
 RUN DJANGO_ENV=production \
     DJANGO_SECRET_KEY=build-only \
     DJANGO_ALLOWED_HOSTS=localhost \
+    DB_PASSWORD=build-only \
     python manage.py collectstatic --noinput
 
 RUN useradd --create-home appuser && chown -R appuser /app

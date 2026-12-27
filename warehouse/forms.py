@@ -32,9 +32,6 @@ MAX_UPLOAD_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 # Дозволені розширення для зображень
 ALLOWED_IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp"]
 
-# Дозволені розширення для документів
-ALLOWED_DOC_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"]
-
 
 def validate_file_size(file):
     """Валідатор розміру файлу."""
@@ -258,7 +255,7 @@ class OrderForm(forms.ModelForm):
             ),
             "note": forms.Textarea(attrs={"rows": 2, "class": "form-control"}),
             "request_photo": forms.FileInput(
-                attrs={"class": "form-control", "accept": "image/*,.pdf"}
+                attrs={"class": "form-control", "accept": "image/*"}
             ),
         }
 
@@ -300,15 +297,11 @@ class OrderForm(forms.ModelForm):
         return warehouse
 
     def clean_request_photo(self):
-        """Валідація фото/документа заявки."""
+        """Валідація фото заявки."""
         photo = self.cleaned_data.get("request_photo")
-        if photo:
-            validate_file_size(photo)
-            ext = photo.name.split(".")[-1].lower() if "." in photo.name else ""
-            if ext not in ALLOWED_DOC_EXTENSIONS:
-                raise ValidationError(
-                    f"Недозволений тип файлу. Дозволені: {', '.join(ALLOWED_DOC_EXTENSIONS)}"
-                )
+        # Уже збережене фото перевіряли, коли його завантажували
+        if photo and "request_photo" in self.changed_data:
+            validate_image_file(photo)
         return photo
 
 
