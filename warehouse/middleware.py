@@ -4,7 +4,8 @@ Middleware для безпеки проекту Budsklad ERP.
 CSPMiddleware — додає заголовок Content-Security-Policy до всіх відповідей.
 
 Стратегія:
-- Явний allowlist CDN-джерел, що використовуються у шаблонах.
+- Усе оформлення, скрипти й шрифти лежать у static/vendor, тож сторонніх джерел
+  немає зовсім: сторінка працює, навіть коли чужий сервіс недоступний.
 - 'unsafe-inline' для script-src: шаблони мають inline-скрипти (Chart.js ініціалізація,
   Tom Select тощо). Для усунення 'unsafe-inline' потрібні nonces — окрема задача.
 - Суворі обмеження на object-src, base-uri, frame-ancestors.
@@ -14,26 +15,12 @@ CSPMiddleware — додає заголовок Content-Security-Policy до в�
 from django.conf import settings
 
 
-_CDNS = [
-    "cdn.jsdelivr.net",
-    "cdnjs.cloudflare.com",
-    "unpkg.com",
-    "api.qrserver.com",
-]
-
-# Побудова директив
-_SCRIPT_CDNS = " ".join(f"https://{d}" for d in _CDNS if d != "api.qrserver.com")
-_STYLE_CDNS = " ".join(
-    f"https://{d}" for d in _CDNS if d not in ("api.qrserver.com", "unpkg.com")
-)
-_IMG_CDNS = " ".join(f"https://{d}" for d in _CDNS)
-
 _DEFAULT_DIRECTIVES = {
     "default-src": "'self'",
-    "script-src": f"'self' 'unsafe-inline' {_SCRIPT_CDNS}",
-    "style-src": f"'self' 'unsafe-inline' {_STYLE_CDNS}",
-    "img-src": f"'self' data: blob: {_IMG_CDNS}",
-    "font-src": f"'self' {_STYLE_CDNS}",
+    "script-src": "'self' 'unsafe-inline'",
+    "style-src": "'self' 'unsafe-inline'",
+    "img-src": "'self' data: blob:",
+    "font-src": "'self'",
     "connect-src": "'self'",
     "frame-src": "'none'",
     "frame-ancestors": "'none'",

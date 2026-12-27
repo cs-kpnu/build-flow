@@ -1,16 +1,11 @@
-<!DOCTYPE HTML>
+{% load static %}<!DOCTYPE HTML>
 <html>
 <head>
     <meta http-equiv="content-type" content="text/html; charset=utf-8">
     <title>Накладна №{{ order.id }}</title>
     <style>
-        @font-face {
-            font-family: 'UkrFont';
-            src: url(data:font/ttf;base64,{{ font_base64 }});
-        }
-
         body { 
-            font-family: 'UkrFont', sans-serif; 
+            font-family: Arial, sans-serif; 
             font-size: 14px; 
             padding: 40px;
             color: #333;
@@ -37,7 +32,7 @@
         .value { font-size: 1.1em; line-height: 1.4; }
         
         /* QR Code */
-        .qr-img { width: 110px; height: 110px; border: 1px solid #eee; padding: 5px; }
+        .qr-img { display: inline-block; width: 122px; border: 1px solid #eee; padding: 5px; }
         .qr-text { font-size: 10px; color: #777; margin-top: 5px; text-transform: uppercase; }
 
         /* Таблиця товарів */
@@ -53,7 +48,7 @@
         
         /* Кнопки друку */
         .no-print { margin-bottom: 30px; text-align: right; border-bottom: 1px dashed #ccc; padding-bottom: 15px; }
-        .btn-print { padding: 10px 25px; font-size: 16px; background: var(--bs-body-color); color: white; border: none; cursor: pointer; border-radius: 5px; transition: background 0.2s; }
+        .btn-print { padding: 10px 25px; font-size: 16px; background: #212529; color: white; border: none; cursor: pointer; border-radius: 5px; transition: background 0.2s; }
         .btn-print:hover { background: #000; }
 
         @media print {
@@ -104,9 +99,10 @@
                     </div>
                 </td>
 
-                <!-- QR CODE (ПОВЕРНУТО) -->
+                <!-- QR-код малює сам браузер: адреса заявки нікуди не відправляється -->
                 <td class="col-qr">
-                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={{ request.scheme }}://{{ request.get_host }}{% url 'confirm_receipt' order.id %}" class="qr-img" />
+                    <div class="qr-img" id="order-qr"
+                         data-url="{{ request.scheme }}://{{ request.get_host }}{% url 'confirm_receipt' order.id %}"></div>
                     <div class="qr-text">Сканувати для прийому</div>
                 </td>
             </tr>
@@ -165,5 +161,18 @@
         Згенеровано автоматично в системі "БудСклад ERP"
     </div>
 
+    <script src="{% static 'vendor/qrcodejs/qrcode.min.js' %}"></script>
+    <script>
+        (function () {
+            var box = document.getElementById('order-qr');
+            new QRCode(box, {
+                text: box.dataset.url,
+                width: 110,
+                height: 110,
+                correctLevel: QRCode.CorrectLevel.M,
+            });
+            box.removeAttribute('title');
+        })();
+    </script>
 </body>
 </html>
