@@ -5,7 +5,6 @@ from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_GET
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 import io
@@ -27,6 +26,7 @@ from ..models import (
     Category,
 )
 from ..forms import UserUpdateForm, ProfileUpdateForm
+from ..services.paging import paginate
 from ..services.pricing import refresh_material_price
 from .utils import get_user_warehouses, get_warehouse_balance, check_access, log_audit
 from .foreman import incoming_orders
@@ -192,7 +192,7 @@ def material_list(request):
     Список матеріалів з пошуком та пагінацією.
     """
     query = request.GET.get("q", "")
-    materials_list = Material.objects.select_related("category").order_by("name")
+    materials_list = Material.objects.select_related("category").order_by("name", "id")
 
     if query:
         materials_list = materials_list.filter(
@@ -201,9 +201,7 @@ def material_list(request):
             | Q(characteristics__icontains=query)
         )
 
-    paginator = Paginator(materials_list, 20)  # 20 матеріалів на сторінку
-    page_number = request.GET.get("page")
-    materials = paginator.get_page(page_number)
+    materials = paginate(request, materials_list, per_page=20)
 
     return render(
         request,

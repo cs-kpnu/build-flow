@@ -30,6 +30,7 @@ from ..services import inventory
 
 # Імпортуємо виняток для обробки помилок залишків
 from ..services.inventory import InsufficientStockError
+from ..services.paging import paginate
 
 # ==============================================================================
 # ДЕТАЛІ СКЛАДУ (WAREHOUSE DETAIL)
@@ -90,13 +91,13 @@ def warehouse_detail(request, pk):
             )
 
     # Сортуємо залишки по назві матеріалу
-    balance_list.sort(key=lambda x: x["name"])
+    balance_list.sort(key=lambda x: (x["name"].lower(), x["id"]))
 
     # 2. Історія транзакцій
     transactions = (
         Transaction.objects.filter(warehouse=wh)
         .select_related("material", "created_by", "order")
-        .order_by("-date", "-created_at")
+        .order_by("-date", "-created_at", "-id")
     )
 
     # Оптимізація фільтра матеріалів: показуємо тільки ті матеріали, які фігурують у транзакціях цього складу
@@ -127,14 +128,19 @@ def warehouse_detail(request, pk):
     if material_id:
         transactions = transactions.filter(material_id=material_id)
 
+    stock_page = paginate(
+        request, balance_list, per_page=100, param="stock_page", anchor="stock"
+    )
+    history_page = paginate(request, transactions, anchor="history")
+
     return render(
         request,
         "warehouse/warehouse_detail.html",
         {
             "warehouse": wh,
-            "balance_list": balance_list,  # Передаємо оновлений список
-            "stock_list": balance_list,  # Alias для сумісності зі старими шаблонами
-            "transactions": transactions[:100],  # Ліміт 100 останніх
+            "stock_list": stock_page,
+            "transactions": history_page,
+            "paged": stock_page.has_other_pages() or history_page.has_other_pages(),
             "total_value": total_value,
             "materials": available_materials,  # Оптимізований список матеріалів для фільтру
             "f_date_from": date_from,

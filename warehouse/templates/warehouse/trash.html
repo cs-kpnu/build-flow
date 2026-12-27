@@ -28,7 +28,7 @@
             <h5 class="mb-0 fw-bold">
                 <i class="bi bi-clipboard-x me-2 text-danger"></i>
                 Видалені заявки
-                <span class="badge bg-danger ms-2">{{ deleted_orders.count }}</span>
+                <span class="badge bg-danger ms-2">{{ deleted_orders.paginator.count }}</span>
             </h5>
         </div>
         <div class="card-body p-0">
@@ -78,6 +78,7 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'warehouse/_pagination.html' with page_obj=deleted_orders %}
             {% else %}
             <div class="text-center py-5 text-muted">
                 <i class="bi bi-inbox fs-1 d-block mb-2 opacity-50"></i>
@@ -88,12 +89,12 @@
     </div>
 
     {# ===== ВИДАЛЕНІ ТРАНЗАКЦІЇ ===== #}
-    <div class="card border-0 shadow-sm">
+    <div class="card border-0 shadow-sm" id="operations">
         <div class="card-header border-bottom py-3">
             <h5 class="mb-0 fw-bold">
                 <i class="bi bi-arrow-left-right me-2 text-danger"></i>
                 Видалені транзакції
-                <span class="badge bg-danger ms-2">{{ deleted_transactions.count }}</span>
+                <span class="badge bg-danger ms-2">{{ deleted_transactions.paginator.count }}</span>
             </h5>
         </div>
         <div class="card-body p-0">
@@ -120,7 +121,7 @@
                                 {% if txn.transaction_type == 'IN' %}
                                     <span class="badge bg-success">Прихід</span>
                                 {% elif txn.transaction_type == 'OUT' %}
-                                    <span class="badge bg-warning text-body">Списання</span>
+                                    <span class="badge bg-warning text-dark">Списання</span>
                                 {% else %}
                                     <span class="badge bg-danger">Втрати</span>
                                 {% endif %}
@@ -153,6 +154,7 @@
                     </tbody>
                 </table>
             </div>
+            {% include 'warehouse/_pagination.html' with page_obj=deleted_transactions %}
             {% else %}
             <div class="text-center py-5 text-muted">
                 <i class="bi bi-inbox fs-1 d-block mb-2 opacity-50"></i>

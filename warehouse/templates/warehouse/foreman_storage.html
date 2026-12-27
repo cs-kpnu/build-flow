@@ -61,6 +61,7 @@
         color: #fff;
         margin-bottom: 4px;
         line-height: 1.2;
+        overflow-wrap: anywhere; /* довга назва переноситься, а не обрізається */
     }
     .item-meta {
         font-size: 0.85rem;
@@ -132,10 +133,11 @@
             </div>
         </div>
         <div class="col-12 col-md-6">
-            <div class="position-relative">
+            <form method="get" id="stockSearchForm" class="position-relative" role="search">
                 <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
-                <input type="text" id="stockSearch" class="form-control search-input ps-5" placeholder="Знайти матеріал...">
-            </div>
+                <input type="search" id="stockSearch" name="q" value="{{ query }}" class="form-control search-input ps-5" placeholder="Знайти матеріал..." enterkeyhint="search" autocomplete="off"
+                       data-paged="{% if stock.has_other_pages or query %}1{% endif %}">
+            </form>
         </div>
     </div>
 
@@ -147,8 +149,8 @@
                     <div class="card-body d-flex align-items-center justify-content-between p-3">
                         
                         <!-- Left: Info -->
-                        <div class="me-3 overflow-hidden">
-                            <div class="item-name text-truncate" title="{{ item.name }}">{{ item.name }}</div>
+                        <div class="me-3" style="min-width: 0;">
+                            <div class="item-name">{{ item.name }}</div>
                             <div class="item-meta d-flex align-items-center flex-wrap gap-2">
                                 <span>
                                     {% if item.avg_price > 0 %}
@@ -184,18 +186,25 @@
             <div class="col-12">
                 <div class="text-center py-5 text-muted">
                     <i class="bi bi-box2 fs-1 opacity-25 d-block mb-3"></i>
+                    {% if query %}
+                    <h4>Нічого не знайдено</h4>
+                    <a href="{% url 'foreman_storage' %}" class="btn btn-sm btn-outline-light">Очистити пошук</a>
+                    {% else %}
                     <h4>Склад порожній</h4>
                     <p>Тут відображатимуться матеріали, коли вони надійдуть на склад.</p>
+                    {% endif %}
                 </div>
             </div>
         {% endfor %}
     </div>
     
+    {% include 'warehouse/_pagination.html' with page_obj=stock %}
+
     <!-- No Results Placeholder (Hidden by default) -->
     <div id="noResults" class="text-center text-muted py-5" style="display: none;">
         <i class="bi bi-search fs-1 opacity-50 d-block mb-2"></i>
         <p class="lead mb-3">Нічого не знайдено</p>
-        <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('stockSearch').value=''; document.getElementById('stockSearch').dispatchEvent(new Event('keyup'));">
+        <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('stockSearch').value=''; document.getElementById('stockSearch').dispatchEvent(new Event('input'));">
             Очистити пошук
         </button>
     </div>
@@ -210,8 +219,20 @@
         const items = document.querySelectorAll('.stock-item');
         const noResults = document.getElementById('noResults');
 
-        if (searchInput) {
-            searchInput.addEventListener('keyup', function(e) {
+        if (searchInput && searchInput.dataset.paged) {
+            // Список на кількох сторінках: шукає сервер, по всьому складу
+            let timer;
+            searchInput.addEventListener('input', function () {
+                clearTimeout(timer);
+                timer = setTimeout(() => searchInput.form.requestSubmit(), 600);
+            });
+            if (searchInput.value) {
+                searchInput.focus();
+                searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+            }
+        } else if (searchInput) {
+            searchInput.form.addEventListener('submit', e => { e.preventDefault(); searchInput.blur(); });
+            searchInput.addEventListener('input', function(e) {
                 const term = e.target.value.toLowerCase().trim();
                 let visibleCount = 0;
 

@@ -1,6 +1,5 @@
 from django.shortcuts import render
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.db.models import Sum, F, DecimalField, Count, Q, ExpressionWrapper
 from django.db.models.functions import TruncMonth
 from django.http import Http404
@@ -19,6 +18,7 @@ from ..models import (
 )
 from ..decorators import staff_required, reports_access_required
 from ..services.excel_utils import create_excel_response
+from ..services.paging import paginate
 
 
 def _apply_date_filter(qs, request, field="date"):
@@ -125,6 +125,27 @@ def reports_dashboard(request):
 # ==============================================================================
 
 
+def _writeoff_row(tx):
+    """Рядок звіту про списання для сторінки й для Excel."""
+    return {
+        "date": tx.date,
+        "warehouse": tx.warehouse.name,
+        "material": tx.material.name,
+        "quantity": tx.quantity,
+        "unit": tx.material.unit,
+        "price": tx.price,
+        "sum": (tx.quantity * tx.price).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        ),
+        "type": tx.transaction_type,  # OUT or LOSS
+        "reason": tx.description,
+        "author": (tx.created_by.get_full_name() or tx.created_by.username)
+        if tx.created_by
+        else "Система",
+        "photo": tx.photo.url if tx.photo else None,
+    }
+
+
 @reports_access_required
 def writeoff_report(request):
     """
@@ -163,28 +184,7 @@ def writeoff_report(request):
         loss_sum=Sum(spent_expr, filter=Q(transaction_type="LOSS")),
     )
 
-    # Data list formatting
-    report_data = []
-    for tx in qs.order_by("-date"):
-        # Decimal * Decimal
-        total_sum = (tx.quantity * tx.price).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
-        report_data.append(
-            {
-                "date": tx.date,
-                "warehouse": tx.warehouse.name,
-                "material": tx.material.name,
-                "quantity": tx.quantity,
-                "unit": tx.material.unit,
-                "price": tx.price,
-                "sum": total_sum,
-                "type": tx.transaction_type,  # OUT or LOSS
-                "reason": tx.description,
-                "author": tx.created_by.get_full_name() if tx.created_by else "Система",
-                "photo": tx.photo.url if tx.photo else None,
-            }
-        )
+    rows_qs = qs.order_by("-date", "-id")
 
     # Склади для фільтру (тільки дозволені)
     warehouses = report_warehouses(request.user)
@@ -204,7 +204,7 @@ def writeoff_report(request):
             "Автор",
         ]
         rows = []
-        for row in report_data:
+        for row in map(_writeoff_row, rows_qs.iterator(chunk_size=2000)):
             rows.append(
                 [
                     row["date"].strftime("%d.%m.%Y") if row["date"] else "",
@@ -222,11 +222,13 @@ def writeoff_report(request):
         filename = f"Writeoff_Report_{timezone.now().strftime('%Y-%m-%d')}.xlsx"
         return create_excel_response(headers, rows, filename, "Списання")
 
+    page_obj = paginate(request, rows_qs)
     return render(
         request,
         "warehouse/writeoff_report.html",
         {
-            "report_data": report_data,
+            "report_data": [_writeoff_row(tx) for tx in page_obj],
+            "page_obj": page_obj,
             "stats": stats,
             "warehouses": warehouses,
             "f_reason": reason,
@@ -430,6 +432,7 @@ def stock_balance_report(request):
             report_data.append(
                 {
                     "warehouse": wh.name,
+                    "material_id": mat.id,
                     "material": mat.name,
                     "characteristics": mat.characteristics,
                     "unit": mat.unit,
@@ -439,6 +442,11 @@ def stock_balance_report(request):
                     "status": status,
                 }
             )
+
+    # Сталий порядок, щоб рядок не потрапив на дві сторінки одразу
+    report_data.sort(
+        key=lambda row: (row["warehouse"], row["material"].lower(), row["material_id"])
+    )
 
     # EXPORT TO EXCEL
     if request.GET.get("export") == "excel":
@@ -470,7 +478,7 @@ def stock_balance_report(request):
         request,
         "warehouse/stock_balance_report.html",
         {
-            "report_data": report_data,
+            "report_data": paginate(request, report_data),
             "total_value": total_value_all,
             "warehouses": warehouses,
             "selected_wh": selected_wh_id,
@@ -507,7 +515,11 @@ def transfer_journal(request):
     return render(
         request,
         "warehouse/transfer_journal.html",
-        {"transfers": journal, "f_date_from": date_from, "f_date_to": date_to},
+        {
+            "transfers": paginate(request, journal),
+            "f_date_from": date_from,
+            "f_date_to": date_to,
+        },
     )
 
 
@@ -742,8 +754,7 @@ def movement_history(request):
             | Q(material__article__icontains=material)
         )
 
-    paginator = Paginator(qs, 50)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    page_obj = paginate(request, qs)
 
     return render(
         request,
@@ -765,8 +776,7 @@ def procurement_journal(request):
     orders_qs, date_from, date_to = _apply_date_filter(
         orders_qs, request, field="created_at__date"
     )
-    paginator = Paginator(orders_qs, 25)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    page_obj = paginate(request, orders_qs, per_page=25)
     return render(
         request,
         "warehouse/procurement_journal.html",
@@ -825,8 +835,7 @@ def global_audit_log(request):
 
     action_types = AuditLog.ACTION_TYPES if hasattr(AuditLog, "ACTION_TYPES") else []
 
-    paginator = Paginator(logs, 50)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    page_obj = paginate(request, logs)
 
     return render(
         request,

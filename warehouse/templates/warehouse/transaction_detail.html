@@ -27,17 +27,17 @@
             <!-- Бейджі статусу -->
             {% if is_transfer %}
                 {% if trans.transaction_type == 'IN' %}
-                    <span class="badge bg-info text-body fs-6 border border-info">Переміщення (вхід)</span>
+                    <span class="badge bg-info text-dark fs-6 border border-info">Переміщення (вхід)</span>
                 {% elif trans.transaction_type == 'OUT' %}
-                    <span class="badge bg-info text-body fs-6 border border-info">Переміщення (вихід)</span>
+                    <span class="badge bg-info text-dark fs-6 border border-info">Переміщення (вихід)</span>
                 {% else %}
-                    <span class="badge bg-info text-body fs-6 border border-info">Переміщення</span>
+                    <span class="badge bg-info text-dark fs-6 border border-info">Переміщення</span>
                 {% endif %}
             {% else %}
                 {% if trans.transaction_type == 'IN' %}
                     <span class="badge bg-success fs-6">Прихід</span>
                 {% elif trans.transaction_type == 'OUT' %}
-                    <span class="badge bg-warning text-body fs-6">Витрата</span>
+                    <span class="badge bg-warning text-dark fs-6">Витрата</span>
                 {% elif trans.transaction_type == 'LOSS' %}
                     <span class="badge bg-danger fs-6">Втрата</span>
                 {% endif %}

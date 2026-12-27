@@ -1,0 +1,13 @@
+{% load paging %}{# Друк: коли список на кількох сторінках, відкриває всі рядки разом. paged=True, якщо сторінок кілька #}
+{% if paged and request.GET.print != 'all' %}
+<a href="{% print_all_url %}" target="_blank" rel="noopener" class="btn btn-outline-dark no-print" title="Друк усього списку">
+    <i class="bi bi-printer"></i>{% if not icon_only %} Друк{% endif %}
+</a>
+{% else %}
+<button type="button" onclick="window.print()" class="btn btn-outline-dark no-print" title="Друк">
+    <i class="bi bi-printer"></i>{% if not icon_only %} Друк{% endif %}
+</button>
+{% endif %}
+{% if request.GET.print == 'all' %}
+<script>window.addEventListener('load', function () { window.print(); });</script>
+{% endif %}

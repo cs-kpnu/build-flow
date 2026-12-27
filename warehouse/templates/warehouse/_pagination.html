@@ -1,0 +1,33 @@
+{% load paging %}{# Номери сторінок. page_obj повертає services.paging.paginate #}
+{% if page_obj.print_all %}
+    {% if page_obj.has_other_pages %}
+    <div class="alert alert-warning small mt-3">
+        Тут перші {{ page_obj.end_index }} рядків із {{ page_obj.paginator.count }}. Щоб надрукувати решту, звузьте фільтр.
+    </div>
+    {% endif %}
+{% elif page_obj.has_other_pages %}
+<nav class="no-print d-flex flex-column align-items-center gap-1 py-3" aria-label="Сторінки списку">
+    <ul class="pagination pagination-sm justify-content-center flex-wrap mb-0">
+        {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link px-3 py-2" href="{% page_url page_obj page_obj.previous_page_number %}" aria-label="Попередня">&laquo;</a></li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link px-3 py-2">&laquo;</span></li>
+        {% endif %}
+        {% for number in page_obj.numbers %}
+            {% if number == page_obj.number %}
+            <li class="page-item active" aria-current="page"><span class="page-link px-3 py-2">{{ number }}</span></li>
+            {% elif number == page_obj.paginator.ELLIPSIS %}
+            <li class="page-item disabled"><span class="page-link px-2 py-2">{{ number }}</span></li>
+            {% else %}
+            <li class="page-item"><a class="page-link px-3 py-2" href="{% page_url page_obj number %}">{{ number }}</a></li>
+            {% endif %}
+        {% endfor %}
+        {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link px-3 py-2" href="{% page_url page_obj page_obj.next_page_number %}" aria-label="Наступна">&raquo;</a></li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link px-3 py-2">&raquo;</span></li>
+        {% endif %}
+    </ul>
+    <small class="text-muted">Показано {{ page_obj.start_index }}–{{ page_obj.end_index }} з {{ page_obj.paginator.count }}</small>
+</nav>
+{% endif %}

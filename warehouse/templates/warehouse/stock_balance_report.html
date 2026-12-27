@@ -27,7 +27,7 @@
         background-color: var(--bs-tertiary-bg);
     }
     .stock-row.critical {
-        background-color: #fff5f5;
+        background-color: rgba(220, 53, 69, 0.08);
     }
     .total-card {
         background: linear-gradient(135deg, #198754 0%, #157347 100%);
@@ -96,9 +96,7 @@
                         <button type="submit" name="export" value="excel" class="btn btn-success" title="Експорт в Excel">
                             <i class="bi bi-file-earmark-excel"></i>
                         </button>
-                        <button type="button" onclick="window.print()" class="btn btn-outline-dark" title="Друк">
-                            <i class="bi bi-printer"></i>
-                        </button>
+                        {% include 'warehouse/_print_button.html' with paged=report_data.has_other_pages icon_only=True %}
                     </div>
                 </div>
             </form>
@@ -115,7 +113,7 @@
             <h5 class="mb-0 fw-bold">
                 <i class="bi bi-list-ul me-2 text-secondary"></i>Список матеріалів
             </h5>
-            <span class="badge bg-primary rounded-pill">{{ report_data|length }} позицій</span>
+            <span class="badge bg-primary rounded-pill">{{ report_data.paginator.count }} позицій</span>
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0 stock-table">
@@ -177,6 +175,7 @@
                 {% endif %}
             </table>
         </div>
+        {% include 'warehouse/_pagination.html' with page_obj=report_data %}
     </div>
 </div>
 {% endblock %}

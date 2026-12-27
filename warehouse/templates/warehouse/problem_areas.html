@@ -14,7 +14,7 @@
             <div class="card h-100 border-danger shadow-sm">
                 <div class="card-header bg-danger text-white fw-bold d-flex justify-content-between">
                     <span>🔥 Протерміновані заявки</span>
-                    <span class="badge text-danger">{{ overdue|length }}</span>
+                    <span class="badge bg-white text-danger">{{ overdue|length }}</span>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover mb-0 align-middle">
@@ -37,7 +37,7 @@
                                 <td>
                                     <!-- Канонічний вивід через items -->
                                     {% for item in order.items.all|slice:":2" %}
-                                        <div class="text-truncate" style="max-width: 150px;" title="{{ item.material.name }}">
+                                        <div>
                                             • {{ item.material.name }}
                                         </div>
                                     {% empty %}

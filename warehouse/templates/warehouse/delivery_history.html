@@ -103,29 +103,7 @@
     </div>
 
     <!-- ПАГІНАЦІЯ -->
-    {% if deliveries.has_other_pages %}
-    <nav class="mt-4">
-        <ul class="pagination justify-content-center">
-            {% if deliveries.has_previous %}
-            <li class="page-item"><a class="page-link" href="?page={{ deliveries.previous_page_number }}">&laquo;</a></li>
-            {% else %}
-            <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
-            {% endif %}
-            {% for i in deliveries.paginator.page_range %}
-                {% if deliveries.number == i %}
-                <li class="page-item active"><span class="page-link">{{ i }}</span></li>
-                {% elif i > deliveries.number|add:'-3' and i < deliveries.number|add:'3' %}
-                <li class="page-item"><a class="page-link" href="?page={{ i }}">{{ i }}</a></li>
-                {% endif %}
-            {% endfor %}
-            {% if deliveries.has_next %}
-            <li class="page-item"><a class="page-link" href="?page={{ deliveries.next_page_number }}">&raquo;</a></li>
-            {% else %}
-            <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
-            {% endif %}
-        </ul>
-    </nav>
-    {% endif %}
+    {% include 'warehouse/_pagination.html' with page_obj=deliveries %}
 
 </div>
 {% endblock %}

@@ -18,9 +18,7 @@
             <a href="?export=excel{% if f_date_from %}&date_from={{ f_date_from|date:'Y-m-d' }}{% endif %}{% if f_date_to %}&date_to={{ f_date_to|date:'Y-m-d' }}{% endif %}{% if f_reason %}&reason={{ f_reason|urlencode }}{% endif %}{% if f_warehouse %}&warehouse={{ f_warehouse }}{% endif %}" class="btn btn-success" title="Експорт в Excel">
                 <i class="bi bi-file-earmark-excel me-1"></i>Excel
             </a>
-            <button onclick="window.print()" class="btn btn-outline-dark">
-                <i class="bi bi-printer me-1"></i>Друк
-            </button>
+            {% include 'warehouse/_print_button.html' with paged=page_obj.has_other_pages %}
         </div>
     </div>
 
@@ -91,7 +89,7 @@
             <h5 class="mb-0 fw-bold">
                 <i class="bi bi-list-ul me-2 text-secondary"></i>Журнал списань
             </h5>
-            <span class="badge bg-primary rounded-pill">{{ report_data|length }} записів</span>
+            <span class="badge bg-primary rounded-pill">{{ page_obj.paginator.count }} записів</span>
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
@@ -126,7 +124,7 @@
                         </td>
                         <td>
                             {% if row.type == 'OUT' %}
-                                <span class="badge bg-warning text-body type-badge">
+                                <span class="badge bg-warning text-dark type-badge">
                                     <i class="bi bi-hammer me-1"></i>Роботи
                                 </span>
                             {% else %}
@@ -170,6 +168,7 @@
                 </tbody>
             </table>
         </div>
+        {% include 'warehouse/_pagination.html' with page_obj=page_obj %}
     </div>
 </div>
 {% endblock %}

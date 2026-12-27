@@ -117,3 +117,67 @@ tfoot.fw-bold th {
 [data-bs-theme="dark"] .overlay {
     background: rgba(0, 0, 0, 0.7);
 }
+
+/* Bootstrap лишає ці кольори однаковими в обох темах, і на темному тлі їх не видно */
+[data-bs-theme="dark"] .btn-outline-dark {
+    --bs-btn-color:               var(--bs-body-color);
+    --bs-btn-border-color:        #6c757d;
+    --bs-btn-hover-color:         #212529;
+    --bs-btn-hover-bg:            #dee2e6;
+    --bs-btn-hover-border-color:  #dee2e6;
+    --bs-btn-active-color:        #212529;
+    --bs-btn-active-bg:           #dee2e6;
+    --bs-btn-active-border-color: #dee2e6;
+}
+
+[data-bs-theme="dark"] .btn-outline-secondary {
+    --bs-btn-color:        #a7acb1;
+    --bs-btn-border-color: #6c757d;
+}
+
+[data-bs-theme="dark"] .btn-light {
+    --bs-btn-color:               #dee2e6;
+    --bs-btn-bg:                  #343a40;
+    --bs-btn-border-color:        #495057;
+    --bs-btn-hover-color:         #ffffff;
+    --bs-btn-hover-bg:            #495057;
+    --bs-btn-hover-border-color:  #6c757d;
+    --bs-btn-active-color:        #ffffff;
+    --bs-btn-active-bg:           #495057;
+    --bs-btn-active-border-color: #6c757d;
+}
+
+/* Чорна кнопка на темному тлі: потрібна видима рамка */
+[data-bs-theme="dark"] main .btn-dark {
+    --bs-btn-bg:                 #495057;
+    --bs-btn-border-color:       #6c757d;
+    --bs-btn-hover-bg:           #6c757d;
+    --bs-btn-hover-border-color: #adb5bd;
+}
+
+[data-bs-theme="dark"] .text-success   { color: #75b798 !important; }
+[data-bs-theme="dark"] .text-secondary { color: #a7acb1 !important; }
+
+/* Кольорові рядки таблиць: темне тло замість світлого */
+[data-bs-theme="dark"] .table-danger,
+[data-bs-theme="dark"] .table-warning,
+[data-bs-theme="dark"] .table-success,
+[data-bs-theme="dark"] .table-info {
+    --bs-table-color:       var(--bs-body-color);
+    --bs-table-hover-color: var(--bs-body-color);
+    --bs-table-border-color: var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+[data-bs-theme="dark"] .table-danger  { --bs-table-bg: #2c0b0e; --bs-table-hover-bg: #3d1216; }
+[data-bs-theme="dark"] .table-warning { --bs-table-bg: #332701; --bs-table-hover-bg: #443503; }
+[data-bs-theme="dark"] .table-success { --bs-table-bg: #051b11; --bs-table-hover-bg: #0a2c1c; }
+[data-bs-theme="dark"] .table-info    { --bs-table-bg: #032830; --bs-table-hover-bg: #073742; }
+
+/* Жовті й блакитні написи на білому майже не читаються */
+[data-bs-theme="light"] .btn-outline-warning { --bs-btn-color: #7a5b00; }
+[data-bs-theme="light"] .btn-outline-info    { --bs-btn-color: #087990; }
+[data-bs-theme="light"] .text-info           { color: #087990 !important; }
+
+/* Прозорі позначки: .badge має свій колір тла, тож напис зливався з ним */
+.badge.bg-opacity-10.text-warning { color: #7a5b00 !important; }
+[data-bs-theme="dark"] .badge.bg-opacity-10.text-warning { color: #ffda6a !important; }
