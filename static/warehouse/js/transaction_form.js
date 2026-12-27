@@ -22,11 +22,13 @@ window.TransactionForm = {
 
     /**
      * Керує видимістю блоку #construction-details.
-     * Блок показується тільки якщо вибрано тип 'OUT' (Списання на роботи).
+     * Блок показується тільки якщо вибрано тип 'OUT' (Списання на роботи),
+     * а ціна (#price-block) тільки для приходу.
      */
     initStageToggle: function() {
         const typeRadios = document.querySelectorAll('input[name="transaction_type"]');
         const constructionBlock = document.getElementById('construction-details');
+        const priceBlock = document.getElementById('price-block');
 
         // Якщо елементів немає на сторінці - виходимо
         if (!constructionBlock) return;
@@ -38,6 +40,9 @@ window.TransactionForm = {
                     constructionBlock.style.display = 'block';
                 } else {
                     constructionBlock.style.display = 'none';
+                }
+                if (priceBlock) {
+                    priceBlock.style.display = selectedRadio.value === 'IN' ? 'block' : 'none';
                 }
             }
         };

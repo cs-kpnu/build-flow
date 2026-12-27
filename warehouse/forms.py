@@ -19,6 +19,7 @@ from .models import (
     ConstructionStage,
     Material,
 )
+from .services.inventory import has_own_price
 
 
 # ==============================================================================
@@ -118,6 +119,18 @@ class TransactionForm(forms.ModelForm):
         ),
     )
 
+    # Лише для приходу. Порожня ціна означає, що її поки не знають
+    price = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0"),
+        max_digits=14,
+        decimal_places=2,
+        label="Ціна за одиницю, грн",
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "class": "form-control", "inputmode": "decimal"}
+        ),
+    )
+
     # Порожня дата означає сьогодні
     date = forms.DateField(
         required=False, validators=[validate_operation_date], label="Дата операції"
@@ -196,7 +209,20 @@ class TransactionForm(forms.ModelForm):
 
 
 class TransactionCorrectionForm(forms.ModelForm):
-    """Виправлення вже проведеної операції. Матеріал, склад і тип не змінюються."""
+    """
+    Виправлення вже проведеної операції. Матеріал, склад і тип не змінюються, а ціна є
+    лише в приході без заявки.
+    """
+
+    price = forms.DecimalField(
+        min_value=Decimal("0"),
+        max_digits=14,
+        decimal_places=2,
+        label="Ціна за одиницю, грн",
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "class": "form-control", "inputmode": "decimal"}
+        ),
+    )
 
     quantity = forms.DecimalField(
         min_value=Decimal("0.001"),
@@ -220,12 +246,17 @@ class TransactionCorrectionForm(forms.ModelForm):
 
     class Meta:
         model = Transaction
-        fields = ["quantity", "date"]
+        fields = ["quantity", "price", "date"]
         widgets = {
             "date": forms.DateInput(
                 format="%Y-%m-%d", attrs={"type": "date", "class": "form-control"}
             )
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not has_own_price(self.instance):
+            del self.fields["price"]
 
     def clean_date(self):
         date = self.cleaned_data["date"]

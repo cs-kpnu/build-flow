@@ -105,6 +105,10 @@
         </div>
     </div>
 
+    {% if unpriced_count %}
+    <div class="alert alert-warning small">Позицій без ціни: {{ unpriced_count }}. У загальній вартості їх немає.</div>
+    {% endif %}
+
     {# === TABLE === #}
     <div class="card shadow-sm border-0 table-container">
         <div class="card-header border-0 py-3 d-flex justify-content-between align-items-center no-print">
@@ -148,7 +152,7 @@
                             </span>
                         </td>
                         <td class="text-center text-muted small">{{ row.unit }}</td>
-                        <td class="text-end text-muted">{{ row.avg_price|floatformat:2 }} ₴</td>
+                        <td class="text-end text-muted">{% if row.avg_price %}{{ row.avg_price|floatformat:2 }} ₴{% else %}без ціни{% endif %}</td>
                         <td class="text-end pe-3 fw-bold">{{ row.total_sum|floatformat:2 }} ₴</td>
                     </tr>
                     {% empty %}

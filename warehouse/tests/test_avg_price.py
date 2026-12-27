@@ -1,5 +1,5 @@
 """
-Середньозважена ціна рахується лише по закупівлях, без переміщень.
+Середня ціна: переміщення її не змінюють, а прихід без ціни не вважається безкоштовним.
 """
 
 from decimal import Decimal
@@ -63,5 +63,6 @@ class AvgPriceIgnoresZeroPriceTests(BaseTestCase):
             self.mat_cement, self.wh_main, 100, self.staff_user, price=Decimal("20.00")
         )
         self.mat_cement.refresh_from_db()
-        # (100*10 + 100*20) / 200 = 15; з нульовим приходом було б 3000/500 = 6
-        self.assertEqual(self.mat_cement.current_avg_price, Decimal("15.00"))
+        # 400 шт. по відомій ціні 10 і 100 по 20: (4000 + 2000) / 500 = 12.
+        # Якби нуль був ціною, вийшло б 3000 / 500 = 6
+        self.assertEqual(self.mat_cement.current_avg_price, Decimal("12.00"))

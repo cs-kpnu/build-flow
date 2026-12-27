@@ -196,7 +196,12 @@ def edit_transaction(request, pk):
         data = form.cleaned_data
         try:
             changes = inventory.correct_transaction(
-                trans, request.user, data["quantity"], data["date"], data["reason"]
+                trans,
+                request.user,
+                data["quantity"],
+                data["date"],
+                data["reason"],
+                price=data.get("price"),
             )
         except InsufficientStockError as e:
             form.add_error(
@@ -280,14 +285,7 @@ def add_transaction(request):
     НЕ створює переміщення (для цього є окрема в'юха).
     """
     if request.method == "POST":
-        # Створюємо копію POST даних для модифікації
-        post_data = request.POST.copy()
-
-        # Fail-safe для ціни: якщо не вказана або порожня, ставимо 0.00
-        if not post_data.get("price"):
-            post_data["price"] = "0.00"
-
-        form = TransactionForm(post_data, request.FILES)
+        form = TransactionForm(request.POST, request.FILES)
 
         # Видалено обмеження queryset тут для POST, щоб form.is_valid() пройшов,
         # навіть якщо користувач маніпулював ID або форма рендериться заново.
@@ -312,8 +310,6 @@ def add_transaction(request):
                 t_type = data["transaction_type"]
 
                 tx_date = data["date"] or timezone.localdate()
-                # Поля ціни у формі немає, тож беремо її з post_data
-                tx_price = post_data.get("price")
 
                 if t_type == "IN":
                     inventory.create_incoming(
@@ -321,12 +317,20 @@ def add_transaction(request):
                         warehouse=wh,
                         quantity=data["quantity"],
                         user=request.user,
-                        price=tx_price,
+                        price=data["price"],
                         description=data["description"],
                         date=tx_date,
                         photo=data.get("photo"),
                     )
                     action_msg = "✅ Прихід успішно створено!"
+                    data["material"].refresh_from_db()
+                    if not data["material"].current_avg_price:
+                        messages.warning(
+                            request,
+                            "Ціни цього матеріалу ще немає, тож він рахується по 0 грн. "
+                            "Коли дізнаєтеся її, відкрийте цей прихід і натисніть "
+                            "«Виправити або видалити».",
+                        )
 
                 elif t_type in ["OUT", "LOSS"]:
                     # Спроба створити списання з перевіркою залишків
@@ -369,8 +373,8 @@ def add_transaction(request):
         return _render_transaction_form(
             request,
             form,
-            selected_type=post_data.get("transaction_type"),
-            selected_date=post_data.get("date"),
+            selected_type=request.POST.get("transaction_type"),
+            selected_date=request.POST.get("date"),
         )
     else:
         # GET request

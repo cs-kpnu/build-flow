@@ -16,6 +16,7 @@ from .models import (
 )
 
 from .services import inventory
+from .services.pricing import refresh_material_price
 
 # --- INLINES (Вкладені таблиці) ---
 
@@ -108,6 +109,11 @@ class TransactionAdmin(admin.ModelAdmin):
     list_filter = ("transaction_type", "warehouse", "date")
     search_fields = ("material__name", "description", "waybill_number")
     date_hierarchy = "date"
+
+    def save_model(self, request, obj, form, change):
+        inventory.lock_materials([obj.material_id])
+        super().save_model(request, obj, form, change)
+        refresh_material_price(obj.material)
 
     # Видалення йде тим самим шляхом, що й на сайті: у кошик, з перевіркою залишку
     # й разом з другою половиною переміщення. Типове видалення адмінки цього не робить.
