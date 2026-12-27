@@ -1,5 +1,5 @@
 {% extends 'warehouse/base.html' %}
-{% load static %}
+{% load static warehouse_math %}
 
 {% block title %}{% if edit_mode %}Редагування заявки{% else %}Нова заявка{% endif %}{% endblock %}
 
@@ -244,6 +244,9 @@
                 </button>
             </div>
             <div class="card-body p-0">
+                {% for error in formset.non_form_errors %}
+                <div class="alert alert-danger mx-3">{{ error }}</div>
+                {% endfor %}
                 <div class="table-responsive">
                     <table class="table table-borderless align-middle mb-0">
                         <thead class="">
@@ -265,9 +268,10 @@
                                     <td>
                                         {{ item_form.quantity }}
                                         {{ item_form.quantity.errors }}
+                                        {% if item_form.instance.quantity_fact %}<div class="small text-success">Прийнято {{ item_form.instance.quantity_fact|qty }}</div>{% endif %}
                                     </td>
                                     <td class="text-center px-0">
-                                        {% if formset.can_delete %}
+                                        {% if formset.can_delete and not item_form.instance.quantity_fact %}
                                             <div class="form-check d-none">
                                                 {{ item_form.DELETE }}
                                             </div>

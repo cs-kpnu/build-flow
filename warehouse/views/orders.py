@@ -208,11 +208,16 @@ def create_order(request):
 
 
 @login_required
+@transaction.atomic
 def edit_order(request, pk):
     """
     Редагування існуючої заявки.
     """
-    order = get_object_or_404(Order, pk=pk)
+    # Блокуємо заявку: прийом, проведений у цю ж мить, не має загубитися
+    orders = Order.objects.all()
+    if request.method == "POST":
+        orders = orders.select_for_update()
+    order = get_object_or_404(orders, pk=pk)
 
     # Перевірка прав: редагувати може автор або менеджер
     if not request.user.is_staff and order.created_by != request.user:
@@ -253,6 +258,7 @@ def edit_order(request, pk):
                     old_snapshot = capture_order_snapshot(order)
                     form.save()
                     formset.save()
+                    inventory.close_if_fully_received(order, request.user)
                     changed = compute_order_diff(old_snapshot, order)
 
                     log_audit(
@@ -414,6 +420,15 @@ def _parse_receipt_quantities(order, post):
     return quantities
 
 
+def _excess_items(order, quantities):
+    """Позиції, яких приймають більше, ніж лишилося привезти."""
+    return [
+        item
+        for item in order.items.all()
+        if quantities.get(item.pk, 0) > item.quantity_remaining
+    ]
+
+
 def _parse_receipt_state(post):
     """Скільки було прийнято, коли відкрили форму (захист від повторного прийому)."""
     try:
@@ -495,9 +510,17 @@ def confirm_receipt(request, pk):
                     f"Поставку по заявці #{order.id} повернуто. На склад нічого не зараховано.",
                 )
             else:
+                quantities = _parse_receipt_quantities(order, request.POST)
+                excess = _excess_items(order, quantities)
+                if excess and not request.POST.get("confirm_excess"):
+                    names = ", ".join(item.material.name for item in excess)
+                    raise ValidationError(
+                        f"Більше, ніж замовлено: {names}. Перевірте кількість і "
+                        "підтвердьте, що привезли саме стільки."
+                    )
                 inventory.process_order_receipt(
                     order,
-                    _parse_receipt_quantities(order, request.POST),
+                    quantities,
                     request.user,
                     proof_photo,
                     comment,
@@ -684,12 +707,13 @@ def delete_transaction(request, pk):
     """М'яке видалення транзакції (переміщення до кошика)."""
     txn = get_object_or_404(Transaction, pk=pk)
     try:
-        moved = inventory.soft_delete_transaction(txn)
+        moved = inventory.soft_delete_transaction(txn, request.user)
     except InsufficientStockError as e:
         messages.error(
             request,
             f"Транзакцію #{txn.id} не можна видалити: товар уже витрачено "
-            f"(залишок {e.available_qty} {e.material.unit} на «{e.warehouse.name}»).",
+            f"(залишок {inventory.format_qty(e.available_qty)} {e.material.unit} на "
+            f"«{e.warehouse.name}»). Спершу виправте списання або переміщення.",
         )
     else:
         ids = ", ".join(f"#{t.id}" for t in moved)
@@ -714,7 +738,7 @@ def restore_transaction(request, pk):
         messages.error(request, "Транзакцію не знайдено в кошику.")
         return redirect("trash")
     try:
-        restored = inventory.restore_transaction(txn)
+        restored = inventory.restore_transaction(txn, request.user)
     except InsufficientStockError as e:
         messages.error(
             request,

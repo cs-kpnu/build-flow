@@ -7,13 +7,15 @@
  * 1. Відображення прев'ю фотографії накладної/товару.
  * 2. Перемикання інтерфейсу між режимами "Оприбуткувати" та "Повернути постачальнику".
  * 3. Показ прапорця "Решти не буде", коли привезли не все.
- * 4. Захист від подвійного натискання кнопки.
+ * 4. Запитання, коли приймають більше, ніж замовлено (зайвий нуль у кількості).
+ * 5. Захист від подвійного натискання кнопки.
  */
 
 window.ConfirmReceipt = {
     
     init: function() {
         this.initPhotoPreview();
+        this.initExcessCheck();
         this.initRejectToggle();
         this.initSubmitGuard();
     },
@@ -49,6 +51,42 @@ window.ConfirmReceipt = {
                 reader.readAsDataURL(file);
             }
         });
+    },
+
+    /**
+     * Якщо кількість більша за залишок по заявці, просить підтвердити її прапорцем.
+     * Сервер перевіряє те саме, але тоді довелося б фотографувати накладну знову.
+     */
+    initExcessCheck: function() {
+        const block = document.getElementById('block-excess');
+        const list = document.getElementById('excessList');
+        const confirmBox = document.getElementById('confirmExcess');
+        const actReject = document.getElementById('actReject');
+        const qtyInputs = document.querySelectorAll('.item-qty-input');
+        if (!block || !list || !confirmBox) return;
+
+        const format = (number) => number.toLocaleString('uk-UA', { maximumFractionDigits: 3 });
+
+        const update = () => {
+            const rejected = Boolean(actReject && actReject.checked);
+            const lines = rejected ? [] : Array.from(qtyInputs)
+                .filter((input) => Number(input.value || 0) > Number(input.dataset.remaining || 0))
+                .map((input) => {
+                    const line = document.createElement('div');
+                    line.textContent = `${input.dataset.name}: чекаємо ${format(Number(input.dataset.remaining))}, `
+                        + `приймаєте ${format(Number(input.value))} ${input.dataset.unit}`;
+                    return line;
+                });
+            list.replaceChildren(...lines);
+            block.style.display = lines.length ? '' : 'none';
+            confirmBox.required = lines.length > 0;
+            // Згода стосувалася попередньої кількості
+            confirmBox.checked = false;
+        };
+
+        qtyInputs.forEach((input) => input.addEventListener('input', update));
+        if (actReject) actReject.addEventListener('change', update);
+        update();
     },
 
     /**

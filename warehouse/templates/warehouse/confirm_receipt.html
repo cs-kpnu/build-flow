@@ -156,6 +156,8 @@
                                            step="0.001"
                                            min="0"
                                            inputmode="decimal"
+                                           data-name="{{ item.material.name }}"
+                                           data-unit="{{ item.material.unit }}"
                                            data-remaining="{{ item.quantity_remaining|stringformat:"s" }}"
                                            value="{{ row.value }}"
                                            required>
@@ -199,6 +201,15 @@
                 <div class="mb-3">
                     <label class="form-label text-label">Коментар (опціонально)</label>
                     <textarea name="comment" class="form-control" rows="2" placeholder="Зауваження до поставки...">{{ comment }}</textarea>
+                </div>
+
+                <div id="block-excess" class="alert alert-warning" style="display: none;">
+                    <div class="fw-bold">Більше, ніж замовлено</div>
+                    <div id="excessList" class="mb-2"></div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="confirm_excess" value="1" id="confirmExcess">
+                        <label class="form-check-label" for="confirmExcess">Так, привезли саме стільки</label>
+                    </div>
                 </div>
 
                 <div id="block-close" class="form-check form-switch mb-3" style="display: none;">

@@ -3,8 +3,10 @@ from django.contrib.auth.models import User
 from django.forms import inlineformset_factory
 from django.core.exceptions import ValidationError
 from django.db.models import Sum
+from datetime import timedelta
 from decimal import Decimal
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     Transaction,
@@ -74,6 +76,15 @@ def validate_image_file(file):
 # ==============================================================================
 
 
+def validate_operation_date(value):
+    """Одна зайва цифра в році ховала операцію від усіх звітів за період."""
+    today = timezone.localdate()
+    if value > today:
+        raise ValidationError("Дата ще не настала. Перевірте її.")
+    if value < today - timedelta(days=366):
+        raise ValidationError("Дата старша за рік. Перевірте її.")
+
+
 class TransactionForm(forms.ModelForm):
     """
     Форма для ручного створення транзакцій (Списання, Прихід, Втрати).
@@ -108,6 +119,11 @@ class TransactionForm(forms.ModelForm):
         widget=forms.NumberInput(
             attrs={"step": "0.001", "class": "form-control", "inputmode": "decimal"}
         ),
+    )
+
+    # Порожня дата означає сьогодні
+    date = forms.DateField(
+        required=False, validators=[validate_operation_date], label="Дата операції"
     )
 
     # Етап робіт для списання. Шаблон малює свій <select name="stage">, а без цього
@@ -182,6 +198,46 @@ class TransactionForm(forms.ModelForm):
         return cleaned_data
 
 
+class TransactionCorrectionForm(forms.ModelForm):
+    """Виправлення вже проведеної операції. Матеріал, склад і тип не змінюються."""
+
+    quantity = forms.DecimalField(
+        min_value=Decimal("0.001"),
+        max_digits=14,
+        decimal_places=3,
+        label="Кількість",
+        widget=forms.NumberInput(
+            attrs={
+                "step": "0.001",
+                "class": "form-control form-control-lg",
+                "inputmode": "decimal",
+            }
+        ),
+    )
+    reason = forms.CharField(
+        required=False,
+        max_length=200,
+        label="Причина",
+        widget=forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
+    )
+
+    class Meta:
+        model = Transaction
+        fields = ["quantity", "date"]
+        widgets = {
+            "date": forms.DateInput(
+                format="%Y-%m-%d", attrs={"type": "date", "class": "form-control"}
+            )
+        }
+
+    def clean_date(self):
+        date = self.cleaned_data["date"]
+        # Стару операцію можна виправляти, не змінюючи її дати
+        if date != self.instance.date:
+            validate_operation_date(date)
+        return date
+
+
 # ==============================================================================
 # 2. ФОРМИ ЗАЯВОК (ORDERS)
 # ==============================================================================
@@ -196,8 +252,9 @@ class OrderForm(forms.ModelForm):
         widgets = {
             "warehouse": forms.Select(attrs={"class": "form-select"}),
             "priority": forms.Select(attrs={"class": "form-select"}),
+            # Без цього формату браузер показує порожню дату, і збереження її стирало
             "expected_date": forms.DateInput(
-                attrs={"type": "date", "class": "form-control"}
+                format="%Y-%m-%d", attrs={"type": "date", "class": "form-control"}
             ),
             "note": forms.Textarea(attrs={"rows": 2, "class": "form-control"}),
             "request_photo": forms.FileInput(
@@ -222,6 +279,13 @@ class OrderForm(forms.ModelForm):
             warehouses = list(self.fields["warehouse"].queryset[:2])
             if len(warehouses) == 1 and not self.instance.pk:
                 self.initial["warehouse"] = warehouses[0].pk
+
+        # Прийнятий товар уже лежить на цьому об'єкті
+        if (
+            self.instance.pk
+            and self.instance.items.filter(quantity_fact__gt=0).exists()
+        ):
+            self.fields["warehouse"].disabled = True
 
     def clean_warehouse(self):
         """Явна перевірка доступу до складу (захист від IDOR через підміну POST-параметра)."""
@@ -276,6 +340,18 @@ class OrderItemForm(forms.ModelForm):
             }
         )
 
+        if self.instance.pk and self.instance.quantity_fact:
+            self.fields["material"].disabled = True
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        received = self.instance.quantity_fact if self.instance.pk else 0
+        if "quantity" in self.changed_data and quantity < (received or 0):
+            raise ValidationError(
+                f"Уже прийнято {received.normalize():f}. Менше замовити не можна."
+            )
+        return quantity
+
     def save(self, commit=True):
         # Ціна й постачальник стосувалися попереднього матеріалу
         if self.instance.pk and "material" in self.changed_data:
@@ -304,9 +380,25 @@ def order_is_empty(form, formset):
 EMPTY_ORDER_ERROR = "Додайте матеріал або опишіть у примітці, що потрібно."
 
 
+class BaseOrderItemFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        for form in self.deleted_forms:
+            if form.instance.pk and form.instance.quantity_fact:
+                raise ValidationError(
+                    f"{form.instance.material.name}: частину вже прийнято на склад, "
+                    "прибрати цей матеріал із заявки не можна."
+                )
+
+
 # FormSet для редагування списку товарів у заявці
 OrderItemFormSet = inlineformset_factory(
-    Order, OrderItem, form=OrderItemForm, extra=1, can_delete=True
+    Order,
+    OrderItem,
+    form=OrderItemForm,
+    formset=BaseOrderItemFormSet,
+    extra=1,
+    can_delete=True,
 )
 
 

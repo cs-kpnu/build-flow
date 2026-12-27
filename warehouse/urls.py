@@ -94,6 +94,11 @@ urlpatterns = [
         name="transaction_detail",
     ),
     path("transaction/add/", transactions.add_transaction, name="add_transaction"),
+    path(
+        "transaction/<int:pk>/edit/",
+        transactions.edit_transaction,
+        name="edit_transaction",
+    ),
     # Переміщення (Transfers)
     path(
         "transfer/create/", transactions.create_transfer_view, name="create_transfer"

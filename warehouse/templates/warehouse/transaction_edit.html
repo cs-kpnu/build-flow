@@ -1,0 +1,63 @@
+{% extends 'warehouse/base.html' %}
+{% load warehouse_math %}
+
+{% block title %}Виправити операцію #{{ trans.id }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 600px;">
+    <div class="mb-3">
+        <a href="{% if trans.order_id %}{% url 'manager_order_detail' trans.order_id %}{% else %}{% url 'transaction_detail' trans.id %}{% endif %}" class="text-decoration-none text-secondary">
+            <i class="bi bi-arrow-left"></i> Назад
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4">
+            <h3 class="fw-bold mb-1">{{ trans.material.name }}</h3>
+            <p class="text-muted">
+                {% if trans.transfer_group_id %}Переміщення{% else %}{{ trans.get_transaction_type_display }}{% endif %},
+                {{ trans.warehouse.name }}{% if trans.order_id %}, заявка #{{ trans.order_id }}{% endif %}.
+                Записано {{ old_quantity|qty }} {{ trans.material.unit }}.
+            </p>
+
+            <form method="post">
+                {% csrf_token %}
+                {% for error in form.non_field_errors %}
+                <div class="alert alert-danger">{{ error }}</div>
+                {% endfor %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="{{ form.quantity.id_for_label }}">Правильна кількість, {{ trans.material.unit }}</label>
+                    {{ form.quantity }}
+                    {% for error in form.quantity.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="{{ form.date.id_for_label }}">Дата операції</label>
+                    {{ form.date }}
+                    {% for error in form.date.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="{{ form.reason.id_for_label }}">Причина (не обов'язково)</label>
+                    {{ form.reason }}
+                    {% for error in form.reason.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+                {% if trans.transfer_group_id %}
+                <p class="small text-muted">Кількість зміниться на обох складах.</p>
+                {% elif trans.order_id %}
+                <p class="small text-muted">Прийняте в заявці теж зміниться. Якщо привезли не все, заявка знову чекатиме на решту.</p>
+                {% endif %}
+                <button type="submit" class="btn btn-primary btn-lg w-100"><i class="bi bi-check-lg me-1"></i>Зберегти</button>
+            </form>
+        </div>
+    </div>
+
+    <form method="post" action="{% url 'delete_transaction' trans.id %}" class="text-center mt-3"
+          onsubmit="return confirm('Видалити цю операцію? Її можна буде повернути з кошика.')">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% if trans.order_id %}{% url 'manager_order_detail' trans.order_id %}{% else %}{% url 'warehouse_detail' trans.warehouse_id %}{% endif %}">
+        <button type="submit" class="btn btn-link text-danger"><i class="bi bi-trash me-1"></i>Видалити операцію</button>
+        {% if trans.transfer_group_id and trans.order_id %}
+        <div class="small text-muted">Разом із нею видаляться всі матеріали цієї поставки.</div>
+        {% endif %}
+    </form>
+</div>
+{% endblock %}

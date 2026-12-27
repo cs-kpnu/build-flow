@@ -10,7 +10,12 @@ import logging
 logger = logging.getLogger("warehouse")
 
 from ..models import Transaction, Warehouse, Material
-from ..forms import TransactionForm
+from ..decorators import staff_required
+from ..forms import (
+    TransactionCorrectionForm,
+    TransactionForm,
+    validate_operation_date,
+)
 from .utils import (
     get_warehouse_balance,
     log_audit,
@@ -175,6 +180,60 @@ def transaction_detail(request, pk):
     )
 
 
+@staff_required
+def edit_transaction(request, pk):
+    """Менеджер виправляє кількість або дату вже проведеної операції."""
+    trans = get_object_or_404(
+        Transaction.objects.select_related("material", "warehouse", "order"), pk=pk
+    )
+    enforce_warehouse_access_or_404(request.user, trans.warehouse)
+
+    old_quantity = trans.quantity  # форма запише в trans введене значення
+    form = TransactionCorrectionForm(request.POST or None, instance=trans)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            changes = inventory.correct_transaction(
+                trans, request.user, data["quantity"], data["date"], data["reason"]
+            )
+        except InsufficientStockError as e:
+            form.add_error(
+                "quantity",
+                f"Так на «{e.warehouse.name}» забракне товару: зараз там "
+                f"{inventory.format_qty(e.available_qty)} {e.material.unit}, а решту "
+                "вже витрачено або переміщено. Спершу виправте ті операції.",
+            )
+        except ValueError as e:
+            form.add_error(None, str(e))
+        else:
+            if changes:
+                log_audit(
+                    request,
+                    "UPDATE",
+                    trans,
+                    new_val="Операцію виправлено"
+                    + (f". Причина: {data['reason']}" if data["reason"] else ""),
+                    changed_fields=changes,
+                )
+                messages.success(request, "Операцію виправлено, залишок перераховано.")
+            else:
+                messages.info(request, "Ви нічого не змінили.")
+            if trans.order_id:
+                return redirect("manager_order_detail", pk=trans.order_id)
+            return redirect("transaction_detail", pk=trans.pk)
+
+    return render(
+        request,
+        "warehouse/transaction_edit.html",
+        {
+            "trans": trans,
+            "form": form,
+            "old_quantity": old_quantity,
+            "today": timezone.localdate().isoformat(),
+        },
+    )
+
+
 # ==============================================================================
 # ДОДАВАННЯ ТРАНЗАКЦІЇ (РУЧНЕ)
 # ==============================================================================
@@ -190,6 +249,7 @@ def _render_transaction_form(request, form, selected_type="OUT", selected_date=N
             "form": form,
             "selected_type": selected_type,
             "selected_date": selected_date or timezone.localdate().isoformat(),
+            "today": timezone.localdate().isoformat(),
         },
     )
 
@@ -221,10 +281,6 @@ def add_transaction(request):
         # Створюємо копію POST даних для модифікації
         post_data = request.POST.copy()
 
-        # Fail-safe для дати: якщо не вказана або порожня, ставимо сьогоднішню
-        if not post_data.get("date"):
-            post_data["date"] = timezone.localdate().isoformat()
-
         # Fail-safe для ціни: якщо не вказана або порожня, ставимо 0.00
         if not post_data.get("price"):
             post_data["price"] = "0.00"
@@ -253,8 +309,8 @@ def add_transaction(request):
                 # Використовуємо inventory services замість ручного створення
                 t_type = data["transaction_type"]
 
-                # Отримуємо дату та ціну з post_data (бо їх може не бути в form.cleaned_data, якщо полів немає у формі)
-                tx_date = post_data.get("date")
+                tx_date = data["date"] or timezone.localdate()
+                # Поля ціни у формі немає, тож беремо її з post_data
                 tx_price = post_data.get("price")
 
                 if t_type == "IN":
@@ -371,7 +427,8 @@ class TransferForm(forms.Form):
 
     date = forms.DateField(
         initial=timezone.localdate,
-        widget=forms.DateInput(attrs={"type": "date"}),
+        validators=[validate_operation_date],
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
         label="Дата",
     )
     description = forms.CharField(

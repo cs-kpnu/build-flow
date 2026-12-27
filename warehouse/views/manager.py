@@ -132,6 +132,9 @@ def _render_order_detail(request, order, comment_form=None, entered=None):
         "has_unpriced_receipt": purchasing.receipts_without_price()
         .filter(order=order)
         .exists(),
+        # Нову відхиляє основна кнопка, а частково прийняту закривають на прийомі
+        "can_reject": order.status in ("rfq", "approved", "purchasing", "transit")
+        and not any(item.quantity_fact for item in items),
         "can_split": purchasing.can_split(order) and len(items) > 1,
         "comments": order.comments.select_related("author").order_by("created_at"),
         "comment_form": comment_form or OrderCommentForm(),
