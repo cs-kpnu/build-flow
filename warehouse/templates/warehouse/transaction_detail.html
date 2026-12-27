@@ -101,6 +101,13 @@
                 </li>
                 {% endif %}
 
+                {% if trans.waybill_number %}
+                <li class="list-group-item d-flex justify-content-between gap-3 px-0 py-3">
+                    <span class="text-muted text-nowrap"><i class="bi bi-receipt me-2"></i>Номер ТТН</span>
+                    <span class="fw-bold text-end text-break">{{ trans.waybill_number }}</span>
+                </li>
+                {% endif %}
+
                 {% if is_transfer and trans.transfer_group_id %}
                 <li class="list-group-item d-flex justify-content-between px-0 py-3">
                     <span class="text-muted"><i class="bi bi-link-45deg me-2"></i>ID Групи переміщення</span>

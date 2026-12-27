@@ -80,12 +80,14 @@
                             {% else %}
                                 <span class="badge bg-body-secondary text-secondary border">Без заявки</span>
                             {% endif %}
+                            {% if item.waybill_number %}
+                                <span class="ms-1 text-break">ТТН № {{ item.waybill_number }}</span>
+                            {% endif %}
                         </div>
                         
-                        <!-- Хто прийняв (автор заявки або поточний юзер) -->
                         <div title="Прийняв">
                             <i class="bi bi-person-check me-1"></i> 
-                            {{ item.order.created_by.get_full_name|default:request.user.username }}
+                            {% firstof item.created_by.get_full_name item.created_by.username "—" %}
                         </div>
                     </div>
 

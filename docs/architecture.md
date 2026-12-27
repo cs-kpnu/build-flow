@@ -74,7 +74,7 @@ stateDiagram-v2
     purchasing --> transit: логіст відправляє
     approved --> completed: прийом на складі
     purchasing --> completed
-    transit --> completed: прийом + фото ТТН
+    transit --> completed: прийом + номер і фото ТТН
     transit --> transit: прийнято частину, чекаємо решту
     completed --> [*]
     rejected --> [*]

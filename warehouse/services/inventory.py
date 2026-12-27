@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db import transaction
 from django.db.models import (
@@ -303,6 +304,7 @@ def process_order_receipt(
     comment="",
     close_order=False,
     expected_received=None,
+    waybill_number="",
 ):
     """
     Прийом товарів по заявці.
@@ -412,6 +414,7 @@ def process_order_receipt(
                 date=today,
                 transfer_group_id=transfer_group_id,
                 photo=proof_photo,
+                waybill_number=waybill_number,
                 description=description,
             )
         )
@@ -470,7 +473,12 @@ def process_order_receipt(
 
 @transaction.atomic
 def refuse_order_delivery(
-    order, user, proof_photo=None, comment="", expected_received=None
+    order,
+    user,
+    proof_photo=None,
+    comment="",
+    expected_received=None,
+    waybill_number="",
 ):
     """
     Відмова від поставки: на склад нічого не зараховується.
@@ -492,10 +500,47 @@ def refuse_order_delivery(
         if partly_received
         else "🚫 Поставку повернуто"
     )
+    # Руху товару немає, тож номер документа лишається в історії заявки
+    document = f" ТТН № {waybill_number}." if waybill_number else ""
     OrderComment.objects.create(
-        order=order, author=user, text=f"{title}. Причина: {reason}"
+        order=order, author=user, text=f"{title}.{document} Причина: {reason}"
     )
     return order
+
+
+def order_deliveries(order):
+    """
+    Прийняті поставки заявки, найдавніші перші. Кожна: коли, хто прийняв, номер ТТН,
+    фото й рядки приходу. Позиції одного прийому записуються разом, тож сусідні
+    рядки з тим самим документом і людиною, створені майже одночасно, є однією поставкою.
+    """
+    deliveries = []
+    rows = (
+        order.transactions.filter(transaction_type="IN")
+        .select_related("material", "created_by")
+        .order_by("created_at", "pk")
+    )
+    for txn in rows:
+        key = (txn.created_by_id, txn.waybill_number, txn.description)
+        last = deliveries[-1] if deliveries else None
+        if (
+            last
+            and last["key"] == key
+            and txn.created_at - last["rows"][-1].created_at < timedelta(seconds=10)
+        ):
+            last["rows"].append(txn)
+        else:
+            deliveries.append(
+                {
+                    "key": key,
+                    "received_at": txn.created_at,
+                    "received_by": txn.created_by,
+                    "waybill_number": txn.waybill_number,
+                    "photo": txn.photo,
+                    "rows": [txn],
+                }
+            )
+    return deliveries
 
 
 def low_stock_materials():

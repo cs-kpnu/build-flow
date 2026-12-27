@@ -1,0 +1,37 @@
+{% load warehouse_math %}
+{# Прийняті поставки заявки: документ, фото, хто й що прийняв. Потрібні deliveries та order. #}
+{% if deliveries or order.proof_photo %}
+<div class="card shadow-sm border-0 mb-4" id="deliveries">
+    <div class="card-header py-3">
+        <h5 class="mb-0 text-primary">Прийняті поставки</h5>
+    </div>
+    <ul class="list-group list-group-flush">
+        {% for d in deliveries %}
+        <li class="list-group-item bg-transparent py-3">
+            <div class="d-flex gap-3">
+                {% if d.photo %}
+                <a href="{{ d.photo.url }}" target="_blank" class="flex-shrink-0" title="Відкрити фото">
+                    <img src="{{ d.photo.url }}" alt="Фото накладної або товару" class="rounded border" style="width: 64px; height: 64px; object-fit: cover;">
+                </a>
+                {% endif %}
+                <div class="flex-grow-1" style="min-width: 0;">
+                    <div class="fw-bold text-break">
+                        {% if d.waybill_number %}ТТН № {{ d.waybill_number }}{% else %}<span class="text-muted">Без номера ТТН</span>{% endif %}
+                    </div>
+                    <div class="small text-muted">
+                        {{ d.received_at|date:"d.m.Y H:i" }}, {% firstof d.received_by.get_full_name d.received_by.username "—" %}
+                    </div>
+                    {% for row in d.rows %}
+                    <div class="small">{{ row.material.name }}: <span class="fw-bold text-nowrap">{{ row.quantity|qty }} {{ row.material.unit }}</span></div>
+                    {% endfor %}
+                </div>
+            </div>
+        </li>
+        {% empty %}
+        <li class="list-group-item bg-transparent py-3">
+            <a href="{{ order.proof_photo.url }}" target="_blank"><i class="bi bi-image me-1"></i>Фото накладної або товару</a>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}

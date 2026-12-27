@@ -7,6 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from ..models import Order, OrderComment, Transaction, Warehouse
 
+from ..services import inventory
 from .utils import (
     check_access,
     get_user_warehouses,
@@ -49,7 +50,11 @@ def foreman_order_detail(request, pk):
     return render(
         request,
         "warehouse/foreman_order_detail.html",
-        {"order": order, "comments": comments},
+        {
+            "order": order,
+            "comments": comments,
+            "deliveries": inventory.order_deliveries(order),
+        },
     )
 
 
